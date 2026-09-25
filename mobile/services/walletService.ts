@@ -59,6 +59,39 @@ async function resolvePersonId(explicit?: string): Promise<string | null> {
   return person?.id ?? null
 }
 
+// Ventana para considerar que dos gastos idénticos son el mismo pago (notificación repetida)
+const DUPLICATE_WINDOW_MS = 2 * 60 * 1000
+
+async function findRecentDuplicate(
+  personId: string,
+  amount: number,
+  description: string,
+  date: string,
+  categoryId: string
+): Promise<string | null> {
+  try {
+    const since = new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString()
+    const { data, error } = await supabase
+      .from("expenses")
+      .select("id")
+      .eq("person_id", personId)
+      .eq("amount", amount)
+      .eq("description", description)
+      .eq("date", date)
+      .eq("expense_category_id", categoryId)
+      .gte("created_at", since)
+      .limit(1)
+    if (error) {
+      log("No se pudo verificar duplicados (se continúa):", error.message)
+      return null
+    }
+    return data && data.length > 0 ? (data[0] as { id: string }).id : null
+  } catch (err) {
+    log("Excepción verificando duplicados (se continúa):", err)
+    return null
+  }
+}
+
 export async function handleWalletNotification(
   title: string,
   text: string,
@@ -91,6 +124,23 @@ export async function handleWalletNotification(
   if (!categoryId) {
     logError("No se pudo crear/obtener la categoría WALLET")
     return { ...parsed, status: "error", error: "No se pudo crear la categoría WALLET" }
+  }
+
+  const duplicateId = await findRecentDuplicate(
+    resolvedPersonId,
+    parsed.amount,
+    parsed.description,
+    parsed.date,
+    categoryId
+  )
+  if (duplicateId) {
+    log("Pago duplicado detectado, se omite el insert. Gasto existente:", duplicateId)
+    log("=== FIN handleWalletNotification (duplicado) ===")
+    return {
+      ...parsed,
+      expenseId: duplicateId,
+      status: "confirmed",
+    }
   }
 
   try {

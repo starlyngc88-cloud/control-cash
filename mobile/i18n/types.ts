@@ -265,7 +265,7 @@ export function formatCurrency(amount: number, currency: Currency): string {
   return new Intl.NumberFormat(config.locale, {
     style: "currency",
     currency: currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(amount)
 }

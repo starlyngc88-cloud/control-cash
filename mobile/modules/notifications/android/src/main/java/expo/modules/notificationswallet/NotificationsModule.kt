@@ -16,6 +16,16 @@ class NotificationsModule : Module() {
             android.util.Log.d("KellyCash_WalletManager", "Module auto-registrado en OnCreate")
         }
 
+        OnStartObserving {
+            NotificationEventManager.setObserving(true)
+            android.util.Log.d("KellyCash_WalletManager", "JS comenzó a observar eventos")
+        }
+
+        OnStopObserving {
+            NotificationEventManager.setObserving(false)
+            android.util.Log.d("KellyCash_WalletManager", "JS dejó de observar eventos")
+        }
+
         Function("isListenerEnabled") {
             val context = appContext.reactContext ?: return@Function false
             val flat = Settings.Secure.getString(

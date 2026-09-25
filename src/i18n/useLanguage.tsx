@@ -70,7 +70,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const fmt = useMemo(() => {
     return (n: number) => {
       const cfg = CURRENCY_CONFIG[currency]
-      const formatted = n.toLocaleString(cfg.locale, { minimumFractionDigits: 2 })
+      // Hasta 2 decimales (igual que numeric(12,2) en la BD): nunca redondea el valor guardado
+      const formatted = n.toLocaleString(cfg.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       return currency === "EUR" ? `${formatted} ${cfg.symbol}` : `${cfg.symbol}${formatted}`
     }
   }, [currency])

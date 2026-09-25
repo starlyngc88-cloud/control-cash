@@ -5,6 +5,7 @@ import { useLocalSearchParams } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
 import { getExpenses, getPeople, getExpenseCategories, getBudgetCategoriesForMonth, createExpense, updateExpense, deleteExpense, createExpenseCategory, updateExpenseCategory, deleteExpenseCategory, getSavings, updateBudgetCategory, deleteBudgetCategory, getMovementsByBudgetCategory, type ExpenseWithRelations, type BudgetCategoryWithTemplate } from "@/services/api"
 import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
+import { useLanguage, CURRENCY_CONFIG } from "@/i18n"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import DateFilter from "@/components/DateFilter"
@@ -22,6 +23,7 @@ type BudgetTreeNode = {
 export default function GastosScreen() {
   const insets = useSafeAreaInsets()
   const { person: authPerson } = useAuth()
+  const { currency } = useLanguage()
   const [expenses, setExpenses] = useState<ExpenseWithRelations[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
@@ -356,6 +358,28 @@ export default function GastosScreen() {
 
   const grouped = useMemo(() => buildGrouped(view, itemsByTab(view)), [view, buildGrouped, itemsByTab])
   const viewItems = itemsByTab(view)
+  const viewTotal = viewItems.reduce((s: number, e: ExpenseWithRelations) => s + Number(e.amount), 0)
+
+  // La vista Wallet formatea según la moneda configurada del usuario (COP o EUR)
+  // Siempre hasta 2 decimales: los montos (numeric(12,2)) nunca se redondean
+  const formatWalletAmount = (value: number) => {
+    const conf = CURRENCY_CONFIG[currency]
+    try {
+      return new Intl.NumberFormat(conf.locale, {
+        style: "currency",
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value)
+    } catch {
+      const digits = value.toLocaleString(conf.locale, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+      return currency === "COP" ? `${conf.symbol}${digits}` : `${digits} ${conf.symbol}`
+    }
+  }
+
   const total = expenses.reduce((s: number, e: ExpenseWithRelations) => s + Number(e.amount), 0)
   const masAlto = expenses.reduce((max: ExpenseWithRelations | null, e: ExpenseWithRelations) => Number(e.amount) > Number(max?.amount ?? 0) ? e : max, expenses[0] ?? null)
   const sinCategoria = expenses.filter((e) => !e.expense_category_id).length
@@ -586,7 +610,7 @@ export default function GastosScreen() {
                   </TouchableOpacity>
                 )
               )}
-              <Text className="text-xs font-bold text-rose-600 tabular-nums">{formatCurrency(viewItems.reduce((s: number, e: ExpenseWithRelations) => s + Number(e.amount), 0))}</Text>
+              <Text className="text-xs font-bold text-rose-600 tabular-nums">{view === "wallet" ? formatWalletAmount(viewTotal) : formatCurrency(viewTotal)}</Text>
             </View>
           </View>
 
@@ -672,7 +696,7 @@ export default function GastosScreen() {
                       </View>
                     </View>
                     <View className="flex-row items-center gap-3 shrink-0 ml-3">
-                      <Text className="text-xs font-semibold text-rose-600 tabular-nums">- {formatCurrency(Number(exp.amount))}</Text>
+                      <Text className="text-xs font-semibold text-rose-600 tabular-nums">- {formatWalletAmount(Number(exp.amount))}</Text>
                       <View className="flex-row items-center gap-0.5">
                         <TouchableOpacity onPress={() => openEdit(exp)} className="p-0.5">
                           <Pencil size={12} color="#94a3b8" />

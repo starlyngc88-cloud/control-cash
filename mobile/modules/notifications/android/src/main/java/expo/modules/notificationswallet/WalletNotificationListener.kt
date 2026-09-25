@@ -9,7 +9,28 @@ class WalletNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "KellyCash_WalletListener"
+        private const val DEDUP_MAX_ENTRIES = 120
+        private const val SAME_KEY_WINDOW_MS = 60_000L
+        private const val SAME_CONTENT_WINDOW_MS = 10_000L
     }
+
+    // Misma notificación (key + contenido) re-publicada por Android: ignora durante 60s
+    private val seenKeyContent: MutableMap<String, Long> =
+        java.util.Collections.synchronizedMap(
+            object : java.util.LinkedHashMap<String, Long>(32, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean =
+                    size > DEDUP_MAX_ENTRIES
+            }
+        )
+
+    // Mismo contenido en otra notificación (resumen + detalle): ignora durante 10s
+    private val seenContent: MutableMap<String, Long> =
+        java.util.Collections.synchronizedMap(
+            object : java.util.LinkedHashMap<String, Long>(32, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean =
+                    size > DEDUP_MAX_ENTRIES
+            }
+        )
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
@@ -26,6 +47,21 @@ class WalletNotificationListener : NotificationListenerService() {
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
         val displayText = bigText ?: text
 
+        val now = System.currentTimeMillis()
+        val content = "$title\n$displayText"
+
+        val keyContentId = "${sbn.key}|$content"
+        if (wasRecent(seenKeyContent, keyContentId, now, SAME_KEY_WINDOW_MS)) {
+            Log.d(TAG, "Notificación repetida (misma key) ignorada: $packageName")
+            return
+        }
+        if (wasRecent(seenContent, content, now, SAME_CONTENT_WINDOW_MS)) {
+            Log.d(TAG, "Notificación repetida (mismo contenido) ignorada: $packageName")
+            return
+        }
+        seenKeyContent[keyContentId] = now
+        seenContent[content] = now
+
         Log.d(TAG, "Notificación CAPTURADA de: $packageName | title=$title | text=$displayText")
 
         NotificationEventManager.sendNotification(
@@ -34,6 +70,11 @@ class WalletNotificationListener : NotificationListenerService() {
             packageName = packageName,
             timestamp = sbn.postTime
         )
+    }
+
+    private fun wasRecent(map: MutableMap<String, Long>, key: String, now: Long, windowMs: Long): Boolean {
+        val last = map[key] ?: return false
+        return now - last < windowMs
     }
 
     private fun isWalletPackage(packageName: String, notification: Notification?): Boolean {

@@ -45,4 +45,5 @@ next-env.d.ts
 
 # build artifacts
 /mobile/apk/
+*.apk
 /app.json

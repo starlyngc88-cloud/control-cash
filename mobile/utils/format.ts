@@ -10,7 +10,8 @@ export function todayString(): string {
 }
 
 export function formatCurrency(amount: number): string {
-  return `\u20AC${amount.toLocaleString("es-ES", { minimumFractionDigits: 2 })}`
+  // Hasta 2 decimales (igual que numeric(12,2) en la BD): nunca redondea el valor guardado
+  return `€${amount.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export function formatDate(dateStr: string): string {
