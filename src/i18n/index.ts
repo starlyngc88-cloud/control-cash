@@ -9,6 +9,7 @@ export interface Dictionary {
   app: { name: string; tagline: string; version: string }
   nav: {
     dashboard: string
+    misTareas: string
     presupuestos: string
     ahorros: string
     gastosFuturos: string
@@ -300,6 +301,48 @@ export interface Dictionary {
     pagosRecientes: string
     progreso: string
     sinPagos: string
+  }
+  misTareas: {
+    title: string
+    subtitle: string
+    newTask: string
+    newTitle: string
+    editTitle: string
+    titleLabel: string
+    titlePlaceholder: string
+    titleRequired: string
+    description: string
+    descriptionPlaceholder: string
+    priority: string
+    priorityLow: string
+    priorityMedium: string
+    priorityHigh: string
+    dueDate: string
+    save: string
+    saveChanges: string
+    statusPending: string
+    statusInProgress: string
+    statusDone: string
+    pending: string
+    inProgress: string
+    done: string
+    overdue: string
+    all: string
+    allPriorities: string
+    searchPlaceholder: string
+    empty: string
+    emptyColumn: string
+    deleteTitle: string
+    deleteConfirm: string
+    markPending: string
+    markInProgress: string
+    markDone: string
+    edit: string
+    delete: string
+    successCreated: string
+    successUpdated: string
+    successDeleted: string
+    successStatus: string
   }
   errors: {
     generic: string

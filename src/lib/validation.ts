@@ -117,6 +117,14 @@ export const allowedUserSchema = z.object({
   active: z.boolean().optional().default(true),
 })
 
+export const taskSchema = z.object({
+  title: z.string().trim().min(1, "El título es obligatorio").max(MAX_STR),
+  description: z.string().trim().max(MAX_DESC).default(""),
+  status: z.enum(["pending", "in_progress", "done"]).default("pending"),
+  priority: z.enum(["low", "medium", "high"]).default("medium"),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)").nullable().optional(),
+})
+
 export type PersonInput = z.input<typeof personSchema>
 export type IncomeInput = z.input<typeof incomeSchema>
 export type ExpenseInput = z.input<typeof expenseSchema>
@@ -132,3 +140,4 @@ export type CommitmentInput = z.input<typeof commitmentSchema>
 export type CommitmentPaymentInput = z.input<typeof commitmentPaymentSchema>
 export type AmortizationScheduleInput = z.input<typeof amortizationScheduleSchema>
 export type AllowedUserInput = z.input<typeof allowedUserSchema>
+export type TaskInput = z.input<typeof taskSchema>

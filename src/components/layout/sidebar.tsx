@@ -8,13 +8,15 @@ import { cn } from "@/lib/utils"
 import {
   PanelLeftClose, PanelLeft, LogOut, ChevronDown,
   LayoutDashboard, TrendingDown, TrendingUp, Calendar, Handshake,
-  PiggyBank, Settings, BookOpen, Users
+  PiggyBank, Settings, BookOpen, Users, ListTodo
 } from "lucide-react"
 import { useLanguage } from "@/i18n/useLanguage"
 import { useAuth } from "@/components/auth/AuthProvider"
+import { useTasks } from "@/components/tasks/TasksProvider"
 
 const iconMap: Record<string, { icon: React.ElementType; color: string }> = {
   dashboard: { icon: LayoutDashboard, color: "text-indigo-400" },
+  misTareas: { icon: ListTodo, color: "text-cyan-400" },
   presupuestos: { icon: Calendar, color: "text-violet-400" },
   ingresos: { icon: TrendingDown, color: "text-emerald-400" },
   gastos: { icon: TrendingUp, color: "text-rose-400" },
@@ -25,6 +27,7 @@ const iconMap: Record<string, { icon: React.ElementType; color: string }> = {
 
 const links = [
   { href: "/", key: "dashboard" as const },
+  { href: "/mis-tareas", key: "misTareas" as const },
   { href: "/presupuestos", key: "presupuestos" as const },
   { href: "/ingresos", key: "ingresos" as const },
   { href: "/gastos", key: "gastos" as const },
@@ -37,6 +40,7 @@ export function Sidebar() {
   const pathname = usePathname()
   const { t } = useLanguage()
   const { signOut, user } = useAuth()
+  const { pendingCount } = useTasks()
   const nav = t.nav
   const [collapsed, setCollapsed] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -58,12 +62,17 @@ export function Sidebar() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  "p-2 rounded-lg transition-colors",
+                  "relative p-2 rounded-lg transition-colors",
                   isActive ? "bg-indigo-500/10 text-white" : "text-slate-400 hover:text-white hover:bg-slate-800"
                 )}
                 title={nav[link.key]}
               >
                 {Icon && <Icon className="size-5" />}
+                {link.key === "misTareas" && pendingCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-indigo-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                    {pendingCount > 99 ? "99+" : pendingCount}
+                  </span>
+                )}
               </Link>
             )
           })}
@@ -118,6 +127,11 @@ export function Sidebar() {
             >
               {Icon && <Icon className={cn("size-4 shrink-0 mr-2.5", iconData?.color)} />}
               <span>{nav[link.key]}</span>
+              {link.key === "misTareas" && pendingCount > 0 && (
+                <span className="ml-auto min-w-4 h-4 px-1 rounded-full bg-indigo-500 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                  {pendingCount > 99 ? "99+" : pendingCount}
+                </span>
+              )}
             </Link>
           )
         })}

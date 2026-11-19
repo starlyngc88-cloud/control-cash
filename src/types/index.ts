@@ -155,3 +155,25 @@ export interface AmortizationSchedule {
   is_paid: boolean
   created_at: string
 }
+
+export type TaskStatus = "pending" | "in_progress" | "done"
+
+export type TaskPriority = "low" | "medium" | "high"
+
+export type TaskSyncStatus = "pending" | "synced"
+
+export interface Task {
+  id: string
+  user_id: string
+  title: string
+  description: string
+  status: TaskStatus
+  priority: TaskPriority
+  due_date: string | null
+  created_at: string
+  updated_at: string
+  completed_at: string | null
+  deleted_at: string | null
+  sync_status: TaskSyncStatus
+  version: number
+}

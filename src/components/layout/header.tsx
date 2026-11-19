@@ -6,10 +6,11 @@ import { DateFilter } from "@/components/DateFilter"
 import { CashflowRangeFilter } from "@/components/CashflowRangeFilter"
 import { useHeaderActions } from "@/components/HeaderActionsContext"
 
-type PageKey = "dashboard" | "presupuestos" | "ingresos" | "gastos" | "ahorros" | "compromisos" | "gastosFuturos" | "personalizacion" | "personas" | "guia"
+type PageKey = "dashboard" | "misTareas" | "presupuestos" | "ingresos" | "gastos" | "ahorros" | "compromisos" | "gastosFuturos" | "personalizacion" | "personas" | "guia"
 
 const pageTitleMap: Record<string, PageKey> = {
   "/": "dashboard",
+  "/mis-tareas": "misTareas",
   "/presupuestos": "presupuestos",
   "/ingresos": "ingresos",
   "/gastos": "gastos",
@@ -33,7 +34,7 @@ export function Header() {
   const title = t[titleKey].title ?? t.nav[titleKey] ?? t.app.name
   const isDashboard = basePath === "/"
   const isBudgetDetail = basePath === "/presupuestos" && pathname.split("/").length > 2
-  const hideFilter = basePath === "/ahorros" || basePath === "/gastos-futuros" || basePath === "/compromisos"
+  const hideFilter = basePath === "/ahorros" || basePath === "/gastos-futuros" || basePath === "/compromisos" || basePath === "/mis-tareas"
 
   return (
     <header className="h-12 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-10 shadow-sm shrink-0">

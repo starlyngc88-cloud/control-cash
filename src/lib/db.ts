@@ -1,6 +1,6 @@
 import { supabase } from "./supabase"
-import type { Person, Income, IncomeCategory, Expense, ExpenseCategory, ExpenseCategoryTab, BudgetTemplate, BudgetCategory, MonthlyBudget, Saving, SavingMovement, FutureExpense, FutureExpenseCategory, SavingCategory, Commitment, CommitmentPayment, AmortizationSchedule } from "@/types"
-import { personSchema, incomeSchema, expenseSchema, expenseCategorySchema, budgetTemplateSchema, budgetCategorySchema, monthlyBudgetSchema, savingCategorySchema, savingSchema, savingMovementSchema, futureExpenseCategorySchema, futureExpenseSchema, commitmentSchema, commitmentPaymentSchema, amortizationScheduleSchema, incomeCategorySchema } from "./validation"
+import type { Person, Income, IncomeCategory, Expense, ExpenseCategory, ExpenseCategoryTab, BudgetTemplate, BudgetCategory, MonthlyBudget, Saving, SavingMovement, FutureExpense, FutureExpenseCategory, SavingCategory, Commitment, CommitmentPayment, AmortizationSchedule, Task, TaskPriority, TaskStatus } from "@/types"
+import { personSchema, incomeSchema, expenseSchema, expenseCategorySchema, budgetTemplateSchema, budgetCategorySchema, monthlyBudgetSchema, savingCategorySchema, savingSchema, savingMovementSchema, futureExpenseCategorySchema, futureExpenseSchema, commitmentSchema, commitmentPaymentSchema, amortizationScheduleSchema, incomeCategorySchema, taskSchema } from "./validation"
 import { sanitizeInput } from "./sanitize"
 
 /* ---- People ---- */
@@ -1308,4 +1308,182 @@ export async function getFinancialInsights(): Promise<FinancialInsight[]> {
   }
 
   return insights
+}
+
+/* ---- Tasks (Mis tareas) ---- */
+
+export type TaskDraft = {
+  title: string
+  description?: string
+  priority?: TaskPriority
+  dueDate?: string | null
+}
+
+function taskDateKey(daysFromNow: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + daysFromNow)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+function taskIsoDate(daysFromNow: number): string {
+  const date = new Date()
+  date.setDate(date.getDate() + daysFromNow)
+  date.setHours(9, 0, 0, 0)
+  return date.toISOString()
+}
+
+export async function getTasks() {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .is("deleted_at", null)
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: false })
+  if (error) throw error
+  return data as Task[]
+}
+
+export async function hasAnyTasks() {
+  const { count, error } = await supabase
+    .from("tasks")
+    .select("id", { count: "exact", head: true })
+  if (error) throw error
+  return (count ?? 0) > 0
+}
+
+export async function createTask(input: TaskDraft) {
+  const parsed = taskSchema.parse(
+    sanitizeInput({
+      title: input.title,
+      description: input.description ?? "",
+      status: "pending",
+      priority: input.priority ?? "medium",
+      due_date: input.dueDate ?? null,
+    })
+  )
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({ ...parsed, sync_status: "pending" })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function updateTask(id: string, input: TaskDraft) {
+  const parsed = taskSchema.omit({ status: true }).parse(
+    sanitizeInput({
+      title: input.title,
+      description: input.description ?? "",
+      priority: input.priority ?? "medium",
+      due_date: input.dueDate ?? null,
+    })
+  )
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ ...parsed, sync_status: "pending" })
+    .eq("id", id)
+    .is("deleted_at", null)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function setTaskStatus(id: string, status: TaskStatus) {
+  const completedAt = status === "done" ? new Date().toISOString() : null
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ status, completed_at: completedAt, sync_status: "pending" })
+    .eq("id", id)
+    .is("deleted_at", null)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function deleteTask(id: string) {
+  const { error } = await supabase
+    .from("tasks")
+    .update({ deleted_at: new Date().toISOString(), sync_status: "pending" })
+    .eq("id", id)
+    .is("deleted_at", null)
+  if (error) throw error
+}
+
+export async function seedTasks() {
+  const rows = [
+    {
+      title: "Revisar el presupuesto mensual",
+      description: "Revisar ingresos, gastos y ajustar los rubros del próximo mes.",
+      status: "pending",
+      priority: "high",
+      due_date: taskDateKey(3),
+      created_at: taskIsoDate(-2),
+      updated_at: taskIsoDate(-2),
+      completed_at: null,
+      sync_status: "pending",
+    },
+    {
+      title: "Llamar al banco",
+      description: "Confirmar el estado de la tarjeta y los próximos pagos.",
+      status: "pending",
+      priority: "medium",
+      due_date: taskDateKey(7),
+      created_at: taskIsoDate(-1),
+      updated_at: taskIsoDate(-1),
+      completed_at: null,
+      sync_status: "pending",
+    },
+    {
+      title: "Organizar los gastos fijos",
+      description: "Separar servicios, vivienda y suscripciones del mes.",
+      status: "in_progress",
+      priority: "high",
+      due_date: taskDateKey(2),
+      created_at: taskIsoDate(-4),
+      updated_at: taskIsoDate(-4),
+      completed_at: null,
+      sync_status: "pending",
+    },
+    {
+      title: "Planificar el ahorro del mes",
+      description: "Definir cuánto va para la hucha y cuánto para imprevistos.",
+      status: "in_progress",
+      priority: "medium",
+      due_date: taskDateKey(10),
+      created_at: taskIsoDate(-3),
+      updated_at: taskIsoDate(-3),
+      completed_at: null,
+      sync_status: "pending",
+    },
+    {
+      title: "Pagar los servicios del hogar",
+      description: "Luz, agua e internet al día.",
+      status: "done",
+      priority: "high",
+      due_date: taskDateKey(-1),
+      created_at: taskIsoDate(-6),
+      updated_at: taskIsoDate(-1),
+      completed_at: taskIsoDate(-1),
+      sync_status: "pending",
+    },
+    {
+      title: "Registrar los gastos de la semana",
+      description: "Cargar los movimientos pendientes en KellyCash.",
+      status: "done",
+      priority: "low",
+      due_date: taskDateKey(-2),
+      created_at: taskIsoDate(-5),
+      updated_at: taskIsoDate(-2),
+      completed_at: taskIsoDate(-2),
+      sync_status: "pending",
+    },
+  ]
+  const { error } = await supabase.from("tasks").insert(rows)
+  if (error) throw error
 }

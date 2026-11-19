@@ -8,6 +8,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider"
 import { MonthFilterProvider } from "@/components/MonthFilterContext"
 import { HeaderActionsProvider } from "@/components/HeaderActionsContext"
 import { CashflowFilterProvider } from "@/components/contexts/CashflowFilterContext"
+import { TasksProvider } from "@/components/tasks/TasksProvider"
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -36,21 +37,23 @@ export default function RootLayout({
     <html lang="es" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body className="bg-[#f8fafc] font-sans text-slate-800 h-screen flex overflow-hidden">
         <AuthProvider>
-          <LanguageProvider>
-            <MonthFilterProvider>
-              <CashflowFilterProvider>
-              <HeaderActionsProvider>
-              <Sidebar />
-              <main className="flex-1 flex flex-col h-screen overflow-hidden">
-                <Header />
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-                  {children}
-                </div>
-              </main>
-              </HeaderActionsProvider>
-              </CashflowFilterProvider>
-            </MonthFilterProvider>
-          </LanguageProvider>
+          <TasksProvider>
+            <LanguageProvider>
+              <MonthFilterProvider>
+                <CashflowFilterProvider>
+                <HeaderActionsProvider>
+                <Sidebar />
+                <main className="flex-1 flex flex-col h-screen overflow-hidden">
+                  <Header />
+                  <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+                    {children}
+                  </div>
+                </main>
+                </HeaderActionsProvider>
+                </CashflowFilterProvider>
+              </MonthFilterProvider>
+            </LanguageProvider>
+          </TasksProvider>
         </AuthProvider>
       </body>
     </html>
