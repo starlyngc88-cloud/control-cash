@@ -329,6 +329,28 @@ export interface Dictionary {
     overdue: string
     all: string
     allPriorities: string
+    category: string
+    general: string
+    allCategories: string
+    collapseAll: string
+    expandAll: string
+    manageCategories: string
+    categoriesHint: string
+    categoryName: string
+    categoryNamePlaceholder: string
+    newCategory: string
+    editCategory: string
+    addCategory: string
+    categoryNameRequired: string
+    categoryDuplicate: string
+    categoryReserved: string
+    categoryHasTasks: string
+    deleteCategoryTitle: string
+    deleteCategoryConfirm: string
+    noCategories: string
+    successCategoryCreated: string
+    successCategoryUpdated: string
+    successCategoryDeleted: string
     searchPlaceholder: string
     empty: string
     emptyColumn: string

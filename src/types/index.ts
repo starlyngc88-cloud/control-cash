@@ -162,6 +162,13 @@ export type TaskPriority = "low" | "medium" | "high"
 
 export type TaskSyncStatus = "pending" | "synced"
 
+export interface TaskCategory {
+  id: string
+  user_id: string
+  name: string
+  created_at: string
+}
+
 export interface Task {
   id: string
   user_id: string
@@ -169,6 +176,7 @@ export interface Task {
   description: string
   status: TaskStatus
   priority: TaskPriority
+  category_id: string | null
   due_date: string | null
   created_at: string
   updated_at: string

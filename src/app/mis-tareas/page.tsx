@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   ListTodo,
   Pencil,
@@ -12,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Tag,
   Trash2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -27,6 +30,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useHeaderActions } from "@/components/HeaderActionsContext"
+import { TaskCategoryManager } from "@/components/tasks/TaskCategoryManager"
 import { useTasks } from "@/components/tasks/TasksProvider"
 import { useLanguage } from "@/i18n/useLanguage"
 import { cn } from "@/lib/utils"
@@ -86,20 +90,30 @@ function compareTasks(a: Task, b: Task): number {
   return PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority)
 }
 
+type TaskCategoryGroup = {
+  key: string
+  name: string
+  categoryId: string | null
+  tasks: Task[]
+}
+
 export default function MisTareasPage() {
   const { t } = useLanguage()
   const dict = t.misTareas
-  const { tasks, loaded, loadError, createTask, updateTask, setTaskStatus, deleteTask } = useTasks()
+  const { tasks, categories, loaded, loadError, createTask, updateTask, setTaskStatus, deleteTask } = useTasks()
   const { setActions } = useHeaderActions()
 
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<TaskStatus[]>([])
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "all">("all")
+  const [categoryFilter, setCategoryFilter] = useState("all")
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Task | null>(null)
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [priority, setPriority] = useState<TaskPriority>("medium")
+  const [categoryId, setCategoryId] = useState("")
   const [dueDate, setDueDate] = useState("")
   const [formError, setFormError] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -125,6 +139,7 @@ export default function MisTareasPage() {
     setTitle("")
     setDescription("")
     setPriority("medium")
+    setCategoryId("")
     setDueDate("")
     setFormError("")
     setOpen(true)
@@ -148,6 +163,7 @@ export default function MisTareasPage() {
     setTitle(task.title)
     setDescription(task.description)
     setPriority(task.priority)
+    setCategoryId(task.category_id ?? "")
     setDueDate(task.due_date ?? "")
     setFormError("")
     setOpen(true)
@@ -167,6 +183,7 @@ export default function MisTareasPage() {
         title: title.trim(),
         description: description.trim(),
         priority,
+        categoryId: categoryId || null,
         dueDate: dueDate || null,
       }
       if (editing) {
@@ -215,17 +232,31 @@ export default function MisTareasPage() {
     }
   }, [tasks])
 
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((category) => [category.id, category.name])),
+    [categories]
+  )
+
   const baseFiltered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return tasks.filter((task) => {
       if (priorityFilter !== "all" && task.priority !== priorityFilter) return false
+      if (categoryFilter === "general") {
+        if (task.category_id) return false
+      } else if (categoryFilter !== "all" && task.category_id !== categoryFilter) {
+        return false
+      }
       if (!query) return true
+      const categoryName = task.category_id
+        ? categoryNameById.get(task.category_id) ?? ""
+        : dict.general
       return (
         task.title.toLowerCase().includes(query) ||
-        task.description.toLowerCase().includes(query)
+        task.description.toLowerCase().includes(query) ||
+        categoryName.toLowerCase().includes(query)
       )
     })
-  }, [tasks, search, priorityFilter])
+  }, [tasks, search, priorityFilter, categoryFilter, categoryNameById, dict.general])
 
   const tabCounts = useMemo(
     () => ({
@@ -246,11 +277,42 @@ export default function MisTareasPage() {
   )
 
   const grouped = useMemo(() => {
-    const groups: Record<TaskStatus, Task[]> = { pending: [], in_progress: [], done: [] }
-    for (const task of visible) groups[task.status].push(task)
-    for (const status of STATUS_ORDER) groups[status].sort(compareTasks)
-    return groups
-  }, [visible])
+    const byStatus: Record<TaskStatus, Map<string, TaskCategoryGroup>> = {
+      pending: new Map(),
+      in_progress: new Map(),
+      done: new Map(),
+    }
+    for (const task of visible) {
+      const key = task.category_id ?? "__general__"
+      const name = task.category_id
+        ? categoryNameById.get(task.category_id) ?? dict.general
+        : dict.general
+      const statusGroups = byStatus[task.status]
+      let group = statusGroups.get(key)
+      if (!group) {
+        group = { key, name, categoryId: task.category_id, tasks: [] }
+        statusGroups.set(key, group)
+      }
+      group.tasks.push(task)
+    }
+
+    const result: Record<TaskStatus, TaskCategoryGroup[]> = {
+      pending: [],
+      in_progress: [],
+      done: [],
+    }
+    for (const status of STATUS_ORDER) {
+      const groups = Array.from(byStatus[status].values())
+      for (const group of groups) group.tasks.sort(compareTasks)
+      groups.sort((a, b) => {
+        if (a.categoryId === null) return -1
+        if (b.categoryId === null) return 1
+        return a.name.localeCompare(b.name, "es")
+      })
+      result[status] = groups
+    }
+    return result
+  }, [visible, categoryNameById, dict.general])
 
   const columns =
     statusFilter.length === 0
@@ -267,6 +329,30 @@ export default function MisTareasPage() {
         ? current.filter((status) => status !== value)
         : [...current, value]
     )
+  }
+
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const togglePhaseCollapse = (status: TaskStatus) => {
+    const keys = grouped[status].map((group) => `${status}:${group.key}`)
+    if (keys.length === 0) return
+    const allCollapsed = keys.every((key) => collapsedGroups.has(key))
+    setCollapsedGroups((current) => {
+      const next = new Set(current)
+      if (allCollapsed) {
+        for (const key of keys) next.delete(key)
+      } else {
+        for (const key of keys) next.add(key)
+      }
+      return next
+    })
   }
 
   const priorityLabel: Record<TaskPriority, string> = {
@@ -323,6 +409,122 @@ export default function MisTareasPage() {
     },
   ]
 
+  const renderTaskCard = (task: Task) => {
+    const priorityStyle = priorityStyles[task.priority]
+    const overdue = isOverdue(task)
+    return (
+      <article
+        key={task.id}
+        className={cn(
+          "rounded-lg border p-2.5 shadow-sm transition-colors",
+          overdue
+            ? "border-rose-200 bg-rose-50/50"
+            : "border-slate-100 bg-slate-50 hover:border-slate-200"
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className={cn("size-1.5 rounded-full shrink-0", priorityStyle.dot)} />
+              <h4 className="text-xs font-semibold text-slate-800 truncate">
+                {task.title}
+              </h4>
+            </div>
+            {task.description && (
+              <p className="mt-0.5 text-[10px] text-slate-500 line-clamp-2 whitespace-pre-line">
+                {task.description}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <Tooltip content={dict.edit} side="top">
+              <button
+                type="button"
+                onClick={() => openEdit(task)}
+                className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5"
+              >
+                <Pencil className="size-3" />
+              </button>
+            </Tooltip>
+            <Tooltip content={dict.delete} side="top">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(task)}
+                className="text-slate-400 hover:text-rose-600 transition-colors p-0.5"
+              >
+                <Trash2 className="size-3" />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <span
+              className={cn(
+                "text-[9px] font-medium px-1.5 py-0.5 rounded border",
+                priorityStyle.badge
+              )}
+            >
+              {priorityLabel[task.priority]}
+            </span>
+            {task.due_date && (
+              <span
+                className={cn(
+                  "text-[9px] flex items-center gap-0.5",
+                  overdue ? "text-rose-600 font-medium" : "text-slate-400"
+                )}
+              >
+                <Calendar className="size-2.5" />
+                {formatDueDate(task.due_date)}
+              </span>
+            )}
+            {overdue && (
+              <span className="text-[9px] font-medium text-rose-600">
+                · {dict.overdue}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {task.status === "pending" && (
+              <Tooltip content={dict.markInProgress} side="top">
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange(task, "in_progress")}
+                  className="text-slate-400 hover:text-amber-600 transition-colors p-0.5"
+                >
+                  <Play className="size-3" />
+                </button>
+              </Tooltip>
+            )}
+            {task.status !== "done" && (
+              <Tooltip content={dict.markDone} side="top">
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange(task, "done")}
+                  className="text-slate-400 hover:text-emerald-600 transition-colors p-0.5"
+                >
+                  <CheckCircle2 className="size-3" />
+                </button>
+              </Tooltip>
+            )}
+            {task.status !== "pending" && (
+              <Tooltip content={dict.markPending} side="top">
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange(task, "pending")}
+                  className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5"
+                >
+                  <RotateCcw className="size-3" />
+                </button>
+              </Tooltip>
+            )}
+          </div>
+        </div>
+      </article>
+    )
+  }
+
   if (!loaded) return <p className="text-muted-foreground">{t.common.loading}</p>
 
   return (
@@ -378,6 +580,24 @@ export default function MisTareasPage() {
                   maxLength={500}
                   rows={3}
                 />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="taskCategory" className="text-sm font-medium text-slate-700">
+                  {dict.category}
+                </Label>
+                <select
+                  id="taskCategory"
+                  value={categoryId}
+                  onChange={(event) => setCategoryId(event.target.value)}
+                  className="flex h-9 w-full rounded-lg border border-input bg-white px-3 py-1.5 text-sm shadow-xs transition-colors appearance-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
+                >
+                  <option value="">{dict.general}</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -470,16 +690,36 @@ export default function MisTareasPage() {
             className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white"
           />
         </div>
-        <select
-          value={priorityFilter}
-          onChange={(event) => setPriorityFilter(event.target.value as TaskPriority | "all")}
-          className="h-9 w-full md:w-52 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-        >
-          <option value="all">{dict.allPriorities}</option>
-          <option value="high">{dict.priorityHigh}</option>
-          <option value="medium">{dict.priorityMedium}</option>
-          <option value="low">{dict.priorityLow}</option>
-        </select>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <select
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+            className="h-9 w-full sm:w-48 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+          >
+            <option value="all">{dict.allCategories}</option>
+            <option value="general">{dict.general}</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={priorityFilter}
+            onChange={(event) => setPriorityFilter(event.target.value as TaskPriority | "all")}
+            className="h-9 w-full sm:w-48 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+          >
+            <option value="all">{dict.allPriorities}</option>
+            <option value="high">{dict.priorityHigh}</option>
+            <option value="medium">{dict.priorityMedium}</option>
+            <option value="low">{dict.priorityLow}</option>
+          </select>
+          <TaskCategoryManager
+            onCategoryDeleted={(id) => {
+              if (categoryFilter === id) setCategoryFilter("all")
+            }}
+          />
+        </div>
       </div>
 
       <div className="flex items-center gap-1.5 flex-wrap mb-3">
@@ -540,7 +780,11 @@ export default function MisTareasPage() {
           {columns.map((status) => {
             const StatusIcon = statusIcons[status]
             const style = statusStyles[status]
-            const items = grouped[status]
+            const groups = grouped[status]
+            const itemCount = groups.reduce((sum, group) => sum + group.tasks.length, 0)
+            const groupKeys = groups.map((group) => `${status}:${group.key}`)
+            const phaseCollapsed =
+              groupKeys.length > 0 && groupKeys.every((key) => collapsedGroups.has(key))
             return (
               <section
                 key={status}
@@ -554,127 +798,57 @@ export default function MisTareasPage() {
                     {statusLabel[status]}
                   </span>
                   <span className={cn("size-1.5 rounded-full ml-0.5", style.dot)} />
-                  <span className="ml-auto text-[10px] text-slate-400 tabular-nums">
-                    {items.length}
-                  </span>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => togglePhaseCollapse(status)}
+                      disabled={groups.length === 0}
+                      className={cn(
+                        "flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[9px] font-medium text-slate-500 transition-colors whitespace-nowrap",
+                        groups.length === 0
+                          ? "opacity-40 cursor-not-allowed"
+                          : "hover:bg-slate-50 hover:text-slate-700"
+                      )}
+                    >
+                      {phaseCollapsed ? (
+                        <ChevronDown className="size-2.5" />
+                      ) : (
+                        <ChevronRight className="size-2.5" />
+                      )}
+                      {phaseCollapsed ? dict.expandAll : dict.collapseAll}
+                    </button>
+                    <span className="text-[10px] text-slate-400 tabular-nums">
+                      {itemCount}
+                    </span>
+                  </div>
                 </div>
                 <div className="p-2 space-y-2 min-h-[120px]">
-                  {items.length === 0 && (
+                  {itemCount === 0 && (
                     <p className="text-[10px] text-slate-400 text-center py-6">{dict.emptyColumn}</p>
                   )}
-                  {items.map((task) => {
-                    const priorityStyle = priorityStyles[task.priority]
-                    const overdue = isOverdue(task)
+                  {groups.map((group) => {
+                    const groupKey = `${status}:${group.key}`
+                    const collapsed = collapsedGroups.has(groupKey)
                     return (
-                      <article
-                        key={task.id}
-                        className={cn(
-                          "rounded-lg border p-2.5 shadow-sm transition-colors",
-                          overdue
-                            ? "border-rose-200 bg-rose-50/50"
-                            : "border-slate-100 bg-slate-50 hover:border-slate-200"
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className={cn("size-1.5 rounded-full shrink-0", priorityStyle.dot)} />
-                              <h4 className="text-xs font-semibold text-slate-800 truncate">
-                                {task.title}
-                              </h4>
-                            </div>
-                            {task.description && (
-                              <p className="mt-0.5 text-[10px] text-slate-500 line-clamp-2 whitespace-pre-line">
-                                {task.description}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <Tooltip content={dict.edit} side="top">
-                              <button
-                                type="button"
-                                onClick={() => openEdit(task)}
-                                className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5"
-                              >
-                                <Pencil className="size-3" />
-                              </button>
-                            </Tooltip>
-                            <Tooltip content={dict.delete} side="top">
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(task)}
-                                className="text-slate-400 hover:text-rose-600 transition-colors p-0.5"
-                              >
-                                <Trash2 className="size-3" />
-                              </button>
-                            </Tooltip>
-                          </div>
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                            <span
-                              className={cn(
-                                "text-[9px] font-medium px-1.5 py-0.5 rounded border",
-                                priorityStyle.badge
-                              )}
-                            >
-                              {priorityLabel[task.priority]}
-                            </span>
-                            {task.due_date && (
-                              <span
-                                className={cn(
-                                  "text-[9px] flex items-center gap-0.5",
-                                  overdue ? "text-rose-600 font-medium" : "text-slate-400"
-                                )}
-                              >
-                                <Calendar className="size-2.5" />
-                                {formatDueDate(task.due_date)}
-                              </span>
-                            )}
-                            {overdue && (
-                              <span className="text-[9px] font-medium text-rose-600">
-                                · {dict.overdue}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {task.status === "pending" && (
-                              <Tooltip content={dict.markInProgress} side="top">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(task, "in_progress")}
-                                  className="text-slate-400 hover:text-amber-600 transition-colors p-0.5"
-                                >
-                                  <Play className="size-3" />
-                                </button>
-                              </Tooltip>
-                            )}
-                            {task.status !== "done" && (
-                              <Tooltip content={dict.markDone} side="top">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(task, "done")}
-                                  className="text-slate-400 hover:text-emerald-600 transition-colors p-0.5"
-                                >
-                                  <CheckCircle2 className="size-3" />
-                                </button>
-                              </Tooltip>
-                            )}
-                            {task.status !== "pending" && (
-                              <Tooltip content={dict.markPending} side="top">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStatusChange(task, "pending")}
-                                  className="text-slate-400 hover:text-indigo-600 transition-colors p-0.5"
-                                >
-                                  <RotateCcw className="size-3" />
-                                </button>
-                              </Tooltip>
-                            )}
-                          </div>
-                        </div>
-                      </article>
+                      <div key={group.key} className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(groupKey)}
+                          className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 hover:bg-slate-50 hover:text-slate-700 transition-colors"
+                        >
+                          {collapsed ? (
+                            <ChevronRight className="size-3 shrink-0" />
+                          ) : (
+                            <ChevronDown className="size-3 shrink-0" />
+                          )}
+                          <Tag className="size-3 shrink-0 text-slate-400" />
+                          <span className="truncate">{group.name}</span>
+                          <span className="ml-auto text-[9px] font-normal normal-case text-slate-400 tabular-nums">
+                            {group.tasks.length}
+                          </span>
+                        </button>
+                        {!collapsed && group.tasks.map((task) => renderTaskCard(task))}
+                      </div>
                     )
                   })}
                 </div>

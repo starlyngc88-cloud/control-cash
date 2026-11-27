@@ -1,6 +1,6 @@
 import { supabase } from "./supabase"
-import type { Person, Income, IncomeCategory, Expense, ExpenseCategory, ExpenseCategoryTab, BudgetTemplate, BudgetCategory, MonthlyBudget, Saving, SavingMovement, FutureExpense, FutureExpenseCategory, SavingCategory, Commitment, CommitmentPayment, AmortizationSchedule, Task, TaskPriority, TaskStatus } from "@/types"
-import { personSchema, incomeSchema, expenseSchema, expenseCategorySchema, budgetTemplateSchema, budgetCategorySchema, monthlyBudgetSchema, savingCategorySchema, savingSchema, savingMovementSchema, futureExpenseCategorySchema, futureExpenseSchema, commitmentSchema, commitmentPaymentSchema, amortizationScheduleSchema, incomeCategorySchema, taskSchema } from "./validation"
+import type { Person, Income, IncomeCategory, Expense, ExpenseCategory, ExpenseCategoryTab, BudgetTemplate, BudgetCategory, MonthlyBudget, Saving, SavingMovement, FutureExpense, FutureExpenseCategory, SavingCategory, Commitment, CommitmentPayment, AmortizationSchedule, Task, TaskCategory, TaskPriority, TaskStatus } from "@/types"
+import { personSchema, incomeSchema, expenseSchema, expenseCategorySchema, budgetTemplateSchema, budgetCategorySchema, monthlyBudgetSchema, savingCategorySchema, savingSchema, savingMovementSchema, futureExpenseCategorySchema, futureExpenseSchema, commitmentSchema, commitmentPaymentSchema, amortizationScheduleSchema, incomeCategorySchema, taskCategorySchema, taskSchema } from "./validation"
 import { sanitizeInput } from "./sanitize"
 
 /* ---- People ---- */
@@ -1316,6 +1316,7 @@ export type TaskDraft = {
   title: string
   description?: string
   priority?: TaskPriority
+  categoryId?: string | null
   dueDate?: string | null
 }
 
@@ -1333,6 +1334,60 @@ function taskIsoDate(daysFromNow: number): string {
   date.setDate(date.getDate() + daysFromNow)
   date.setHours(9, 0, 0, 0)
   return date.toISOString()
+}
+
+export async function getTaskCategories() {
+  const { data, error } = await supabase
+    .from("task_categories")
+    .select("*")
+    .order("name")
+  if (error) throw error
+  return data as TaskCategory[]
+}
+
+export async function createTaskCategory(input: { name: string }) {
+  const parsed = taskCategorySchema.parse(sanitizeInput(input))
+  const { data, error } = await supabase
+    .from("task_categories")
+    .insert(parsed)
+    .select()
+    .single()
+  if (error) throw error
+  return data as TaskCategory
+}
+
+export async function updateTaskCategory(id: string, input: { name: string }) {
+  const parsed = taskCategorySchema.parse(sanitizeInput(input))
+  const { data, error } = await supabase
+    .from("task_categories")
+    .update(parsed)
+    .eq("id", id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as TaskCategory
+}
+
+export async function deleteTaskCategory(id: string) {
+  const { count, error: countError } = await supabase
+    .from("tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("category_id", id)
+    .is("deleted_at", null)
+  if (countError) throw countError
+  if ((count ?? 0) > 0) {
+    throw new Error("No se puede eliminar una categoría que todavía tiene tareas.")
+  }
+  const { error: clearError } = await supabase
+    .from("tasks")
+    .update({ category_id: null })
+    .eq("category_id", id)
+  if (clearError) throw clearError
+  const { error } = await supabase
+    .from("task_categories")
+    .delete()
+    .eq("id", id)
+  if (error) throw error
 }
 
 export async function getTasks() {
@@ -1361,6 +1416,7 @@ export async function createTask(input: TaskDraft) {
       description: input.description ?? "",
       status: "pending",
       priority: input.priority ?? "medium",
+      category_id: input.categoryId ?? null,
       due_date: input.dueDate ?? null,
     })
   )
@@ -1379,6 +1435,7 @@ export async function updateTask(id: string, input: TaskDraft) {
       title: input.title,
       description: input.description ?? "",
       priority: input.priority ?? "medium",
+      category_id: input.categoryId ?? null,
       due_date: input.dueDate ?? null,
     })
   )
