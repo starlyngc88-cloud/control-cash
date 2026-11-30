@@ -1,9 +1,18 @@
 "use client"
 
 import { useCashflowFilter } from "@/components/contexts/CashflowFilterContext"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 
 const pad = (n: number) => String(n).padStart(2, "0")
 const toYmd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+const shiftMonth = (months: number, baseStart?: string) => {
+  const base = baseStart ? new Date(baseStart + "T00:00:00") : new Date()
+  const target = new Date(base.getFullYear(), base.getMonth() + months, 1)
+  const start = toYmd(target)
+  const end = toYmd(new Date(target.getFullYear(), target.getMonth() + 1, 0))
+  return { start, end }
+}
 
 type RangePreset = { key: string; label: string; start: string; end: string }
 
@@ -27,6 +36,8 @@ function buildRangePresets(): RangePreset[] {
 export function CashflowRangeFilter() {
   const { startDate, setStartDate, endDate, setEndDate } = useCashflowFilter()
   const rangePresets = buildRangePresets()
+  const previousMonth = shiftMonth(-1, startDate)
+  const nextMonth = shiftMonth(1, startDate)
 
   return (
     <div className="flex items-center gap-2 flex-wrap justify-center">
@@ -49,6 +60,14 @@ export function CashflowRangeFilter() {
       </div>
 
       <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => { setStartDate(previousMonth.start); setEndDate(previousMonth.end) }}
+          aria-label="Mes anterior"
+          className="h-6 w-6 flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
         <input
           type="date"
           value={startDate}
@@ -62,6 +81,14 @@ export function CashflowRangeFilter() {
           onChange={(e) => setEndDate(e.target.value)}
           className="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
         />
+        <button
+          type="button"
+          onClick={() => { setStartDate(nextMonth.start); setEndDate(nextMonth.end) }}
+          aria-label="Mes siguiente"
+          className="h-6 w-6 flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   )
