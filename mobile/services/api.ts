@@ -1,5 +1,5 @@
 import { assertSupabaseConfigured, supabase } from "@/lib/supabase"
-import type { Person, ExpenseCategory, IncomeCategory, DashboardData, YearlyMonth, BudgetTemplate, BudgetCategory, MonthlyBudget, FutureExpenseCategory, FutureExpense, Commitment, CommitmentPayment, AllowedUser, Expense, Income, Saving, SavingMovement, SavingCategory, CashflowGranularity, CashflowPoint, CategoryCashflowItem, ExpenseCategoryTab, SavingsDashboard } from "@/types/database"
+import type { Person, ExpenseCategory, IncomeCategory, DashboardData, YearlyMonth, BudgetTemplate, BudgetCategory, MonthlyBudget, FutureExpenseCategory, FutureExpense, Commitment, CommitmentPayment, AllowedUser, Expense, Income, Saving, SavingMovement, SavingCategory, CashflowGranularity, CashflowPoint, CategoryCashflowItem, ExpenseCategoryTab, SavingsDashboard, Task, TaskCategory, TaskStatus, TaskPriority } from "@/types/database"
 
 const DEBUG_PREFIX = "[KellyCash][Mobile][Supabase]"
 const DEBUG_LOGS = typeof __DEV__ !== "undefined" ? __DEV__ : true
@@ -839,6 +839,23 @@ export async function findOrCreateWalletCategory(): Promise<string | null> {
   return created.id
 }
 
+export async function findOrCreateWalletIncomeCategory(): Promise<string | null> {
+  const { data: existing } = await supabase
+    .from("income_categories")
+    .select("id")
+    .eq("name", "WALLET")
+    .maybeSingle()
+  if (existing) return existing.id
+
+  const { data: created, error } = await supabase
+    .from("income_categories")
+    .insert({ name: "WALLET" })
+    .select("id")
+    .single()
+  if (error || !created) return null
+  return created.id
+}
+
 export async function getMovementsByBudgetCategory(budgetCategoryId: string, childIds: string[] = [], startDate?: string, endDate?: string): Promise<ExpenseWithRelations[]> {
   const allIds = [budgetCategoryId, ...childIds]
   let query = supabase
@@ -1177,4 +1194,128 @@ export async function getFinancialInsights(): Promise<FinancialInsight[]> {
   }
 
   return insights
+}
+
+export type TaskDraft = {
+  title: string
+  description?: string
+  priority?: TaskPriority
+  categoryId?: string | null
+  dueDate?: string | null
+}
+
+export async function getTaskCategories(): Promise<TaskCategory[]> {
+  const { data, error } = await supabase.from("task_categories").select("*").order("name")
+  if (error) throw error
+  return (data ?? []) as TaskCategory[]
+}
+
+export async function createTaskCategory(input: { name: string }): Promise<TaskCategory> {
+  const { data, error } = await supabase
+    .from("task_categories")
+    .insert({ name: input.name.trim() })
+    .select()
+    .single()
+  if (error) throw error
+  return data as TaskCategory
+}
+
+export async function updateTaskCategory(id: string, input: { name: string }): Promise<TaskCategory> {
+  const { data, error } = await supabase
+    .from("task_categories")
+    .update({ name: input.name.trim() })
+    .eq("id", id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as TaskCategory
+}
+
+export async function deleteTaskCategory(id: string): Promise<void> {
+  const { count, error: countError } = await supabase
+    .from("tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("category_id", id)
+    .is("deleted_at", null)
+  if (countError) throw countError
+  if ((count ?? 0) > 0) {
+    throw new Error("No se puede eliminar una categoría que todavía tiene tareas.")
+  }
+  const { error: clearError } = await supabase
+    .from("tasks")
+    .update({ category_id: null })
+    .eq("category_id", id)
+  if (clearError) throw clearError
+  const { error } = await supabase.from("task_categories").delete().eq("id", id)
+  if (error) throw error
+}
+
+export async function getTasks(): Promise<Task[]> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .is("deleted_at", null)
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: false })
+  if (error) throw error
+  return (data ?? []) as Task[]
+}
+
+export async function createTask(input: TaskDraft): Promise<Task> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert({
+      title: input.title.trim(),
+      description: input.description?.trim() ?? "",
+      status: "pending",
+      priority: input.priority ?? "medium",
+      category_id: input.categoryId ?? null,
+      due_date: input.dueDate ?? null,
+      sync_status: "pending",
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function updateTask(id: string, input: TaskDraft): Promise<Task> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({
+      title: input.title.trim(),
+      description: input.description?.trim() ?? "",
+      priority: input.priority ?? "medium",
+      category_id: input.categoryId ?? null,
+      due_date: input.dueDate ?? null,
+      sync_status: "pending",
+    })
+    .eq("id", id)
+    .is("deleted_at", null)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function setTaskStatus(id: string, status: TaskStatus): Promise<Task> {
+  const completedAt = status === "done" ? new Date().toISOString() : null
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ status, completed_at: completedAt, sync_status: "pending" })
+    .eq("id", id)
+    .is("deleted_at", null)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Task
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  const { error } = await supabase
+    .from("tasks")
+    .update({ deleted_at: new Date().toISOString(), sync_status: "pending" })
+    .eq("id", id)
+    .is("deleted_at", null)
+  if (error) throw error
 }

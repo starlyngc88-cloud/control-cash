@@ -1,7 +1,7 @@
 import { useState, useRef } from "react"
 import { Tabs, useRouter } from "expo-router"
 import { View, Text, TouchableOpacity, Modal, Pressable, Animated } from "react-native"
-import { Home, TrendingUp, TrendingDown, PiggyBank, Settings, Handshake, Clock, Plus, LayoutTemplate } from "lucide-react-native"
+import { Home, TrendingUp, TrendingDown, PiggyBank, Settings, Handshake, Clock, Plus, LayoutTemplate, ListTodo } from "lucide-react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 const tabs = [
@@ -12,6 +12,7 @@ const tabs = [
 ] as const
 
 const moreOptions = [
+  { name: "mis-tareas", title: "Mis tareas", icon: ListTodo, color: "#4f46e5" },
   { name: "hucha", title: "Hucha", icon: PiggyBank, color: "#f59e0b" },
   { name: "compromisos", title: "Compromisos", icon: Handshake, color: "#8b5cf6" },
   { name: "gastos-futuros", title: "Gastos Futuros", icon: Clock, color: "#06b6d4" },
@@ -66,6 +67,7 @@ export default function TabsLayout() {
             }}
           />
         ))}
+        <Tabs.Screen name="mis-tareas" options={{ href: null }} />
         <Tabs.Screen name="hucha" options={{ href: null }} />
         <Tabs.Screen name="ajustes" options={{ href: null }} />
         <Tabs.Screen name="compromisos" options={{ href: null }} />

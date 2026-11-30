@@ -247,6 +247,47 @@ export interface Dictionary {
     progreso: string
     sinPagos: string
   }
+  misTareas: {
+    title: string
+    subtitle: string
+    newTitle: string
+    editTitle: string
+    titulo: string
+    tituloPlaceholder: string
+    descripcion: string
+    descripcionPlaceholder: string
+      prioridad: string
+      categoria: string
+      estado: string
+      sinCategoria: string
+    fechaLimite: string
+    sinFecha: string
+    guardar: string
+    guardarCambios: string
+    empty: string
+    deleteConfirm: string
+    searchPlaceholder: string
+    all: string
+    pending: string
+    inProgress: string
+    done: string
+    low: string
+    medium: string
+    high: string
+    overdue: string
+    collapseAll: string
+    expandAll: string
+    categories: string
+    newCategory: string
+    editCategory: string
+    categoryName: string
+    categoryNamePlaceholder: string
+    noCategories: string
+    deleteCategoryConfirm: string
+    categoryHasTasks: string
+    completed: string
+    total: string
+  }
   ajustes: {
     title: string
     perfil: string

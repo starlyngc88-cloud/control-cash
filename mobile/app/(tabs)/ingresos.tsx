@@ -1,6 +1,7 @@
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useLocalSearchParams } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
 import { getIncomes, getPeople, getIncomeCategories, createIncome, updateIncome, deleteIncome, createIncomeCategory, updateIncomeCategory, deleteIncomeCategory, type IncomeWithRelations } from "@/services/api"
 import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
@@ -75,6 +76,20 @@ export default function IngresosScreen() {
     setPersonId(authPerson?.id ?? ""); setAmount(""); setDescription(""); setDate(todayString()); setCategoryId("")
     setModalOpen(true)
   }
+
+  const { accion, t: accionNonce } = useLocalSearchParams<{ accion?: string; t?: string }>()
+  const lastAccionRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!accion) return
+    const key = `${accion}:${accionNonce ?? ""}`
+    if (lastAccionRef.current === key) return
+    lastAccionRef.current = key
+    const timer = setTimeout(() => {
+      if (accion === "nuevo") openNew()
+    }, 0)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accion, accionNonce])
 
   const openEdit = (inc: IncomeWithRelations) => {
     setEditing(inc)

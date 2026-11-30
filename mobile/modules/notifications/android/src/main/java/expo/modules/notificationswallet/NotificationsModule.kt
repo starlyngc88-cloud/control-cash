@@ -49,6 +49,23 @@ class NotificationsModule : Module() {
             null
         }
 
+        Function("getPendingNotifications") {
+            val context = appContext.reactContext ?: return@Function emptyList<Map<String, Any>>()
+            WalletCaptureStore.getPending(context)
+        }
+
+        Function("ackNotification") { id: String ->
+            val context = appContext.reactContext ?: return@Function null
+            WalletCaptureStore.ack(context, id)
+            null
+        }
+
+        Function("clearPendingNotifications") {
+            val context = appContext.reactContext ?: return@Function null
+            WalletCaptureStore.clear(context)
+            null
+        }
+
         AsyncFunction("startListening") {
             NotificationEventManager.module = this@NotificationsModule
         }

@@ -34,8 +34,9 @@ object NotificationEventManager {
         }
     }
 
-    fun sendNotification(title: String, text: String, packageName: String, timestamp: Long) {
+    fun sendNotification(id: String, title: String, text: String, packageName: String, timestamp: Long) {
         val payload = Bundle().apply {
+            putString("id", id)
             putString("title", title)
             putString("text", text)
             putString("packageName", packageName)
@@ -55,9 +56,10 @@ object NotificationEventManager {
     private fun enqueue(payload: Bundle) {
         synchronized(pendingNotifications) {
             val duplicated = pendingNotifications.any { pending ->
-                pending.getString("title") == payload.getString("title") &&
-                    pending.getString("text") == payload.getString("text") &&
-                    pending.getString("packageName") == payload.getString("packageName")
+                pending.getString("id") == payload.getString("id") ||
+                    (pending.getString("title") == payload.getString("title") &&
+                        pending.getString("text") == payload.getString("text") &&
+                        pending.getString("packageName") == payload.getString("packageName"))
             }
             if (duplicated) {
                 Log.d(TAG, "Notificación ya estaba en cola, se omite: ${payload.getString("packageName")}")

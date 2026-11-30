@@ -1,6 +1,7 @@
 import { requireNativeModule } from "expo-modules-core"
 
 type NotificationEvent = {
+  id: string
   title: string
   text: string
   packageName: string
@@ -12,6 +13,9 @@ type NotificationListenerType = {
   removeListeners(count: number): void
   isListenerEnabled(): boolean
   openNotificationSettings(): void
+  getPendingNotifications(): NotificationEvent[]
+  ackNotification(id: string): void
+  clearPendingNotifications(): void
   startListening(): Promise<void>
   stopListening(): Promise<void>
 }
@@ -40,6 +44,31 @@ export function openNotificationSettings(): void {
   } catch (e) {
     console.warn("[KellyCash] openNotificationSettings failed:", e)
     throw e
+  }
+}
+
+export function getPendingNotifications(): NotificationEvent[] {
+  try {
+    return getModule().getPendingNotifications() ?? []
+  } catch (e) {
+    console.warn("[KellyCash] getPendingNotifications failed:", e)
+    return []
+  }
+}
+
+export function ackNotification(id: string): void {
+  try {
+    getModule().ackNotification(id)
+  } catch (e) {
+    console.warn("[KellyCash] ackNotification failed:", e)
+  }
+}
+
+export function clearPendingNotifications(): void {
+  try {
+    getModule().clearPendingNotifications()
+  } catch (e) {
+    console.warn("[KellyCash] clearPendingNotifications failed:", e)
   }
 }
 

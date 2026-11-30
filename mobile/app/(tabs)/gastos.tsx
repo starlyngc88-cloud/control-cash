@@ -1,16 +1,16 @@
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { useLocalSearchParams } from "expo-router"
+import { useLocalSearchParams, useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { getExpenses, getPeople, getExpenseCategories, getBudgetCategoriesForMonth, createExpense, updateExpense, deleteExpense, createExpenseCategory, updateExpenseCategory, deleteExpenseCategory, getSavings, updateBudgetCategory, deleteBudgetCategory, getMovementsByBudgetCategory, type ExpenseWithRelations, type BudgetCategoryWithTemplate } from "@/services/api"
+import { getExpenses, getPeople, getExpenseCategories, getBudgetCategoriesForMonth, createExpense, updateExpense, deleteExpense, createExpenseCategory, updateExpenseCategory, deleteExpenseCategory, getSavings, updateBudgetCategory, deleteBudgetCategory, getMovementsByBudgetCategory, findOrCreateWalletCategory, getIncomes, deleteIncome, type ExpenseWithRelations, type BudgetCategoryWithTemplate, type IncomeWithRelations } from "@/services/api"
 import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
 import { useLanguage, CURRENCY_CONFIG } from "@/i18n"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import DateFilter from "@/components/DateFilter"
 import DatePickerModal from "@/components/DatePickerModal"
-import { Plus, Trash2, Pencil, Search, X, Calendar, ChevronDown, ChevronRight, ArrowUpCircle, TrendingUp, List, CreditCard, Bell, BellOff } from "lucide-react-native"
+import { Plus, Trash2, Pencil, Search, X, Calendar, ChevronDown, ChevronRight, ArrowUpCircle, ArrowDownLeft, TrendingUp, List, CreditCard, Bell, BellOff, History } from "lucide-react-native"
 import type { Person, ExpenseCategory, ExpenseCategoryTab, Saving } from "@/types/database"
 
 type BudgetTreeNode = {
@@ -22,9 +22,11 @@ type BudgetTreeNode = {
 
 export default function GastosScreen() {
   const insets = useSafeAreaInsets()
+  const router = useRouter()
   const { person: authPerson } = useAuth()
   const { currency } = useLanguage()
   const [expenses, setExpenses] = useState<ExpenseWithRelations[]>([])
+  const [incomes, setIncomes] = useState<IncomeWithRelations[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [categories, setCategories] = useState<ExpenseCategory[]>([])
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategoryWithTemplate[]>([])
@@ -72,7 +74,16 @@ export default function GastosScreen() {
   const [loadingMovements, setLoadingMovements] = useState(false)
   const [notifEnabled, setNotifEnabled] = useState<boolean | null>(null)
 
-  const { hucha: huchaParam } = useLocalSearchParams<{ hucha?: string }>()
+  const [walletModalOpen, setWalletModalOpen] = useState(false)
+  const [walletPersonId, setWalletPersonId] = useState("")
+  const [walletAmount, setWalletAmount] = useState("")
+  const [walletDescription, setWalletDescription] = useState("")
+  const [walletDate, setWalletDate] = useState(todayString())
+  const [walletDatePickerOpen, setWalletDatePickerOpen] = useState(false)
+  const [walletSubmitting, setWalletSubmitting] = useState(false)
+  const walletParsedDate = useMemo(() => new Date(walletDate + "T12:00:00"), [walletDate])
+
+  const { hucha: huchaParam, accion, t: accionNonce } = useLocalSearchParams<{ hucha?: string; accion?: string; t?: string }>()
 
   useEffect(() => {
     if (view !== "wallet") return
@@ -115,14 +126,16 @@ export default function GastosScreen() {
         const [y, m] = sorted[sorted.length - 1].split("-").map(Number)
         return `${y}-${String(m).padStart(2, "0")}-${new Date(y, m, 0).getDate().toString().padStart(2, "0")}`
       })() : undefined
-      const [exp, p, cats, bCats, sav] = await Promise.all([
+      const [exp, inc, p, cats, bCats, sav] = await Promise.all([
         getExpenses({ startDate, endDate }),
+        getIncomes({ startDate, endDate }),
         getPeople(),
         getExpenseCategories(),
         activeMonth ? getBudgetCategoriesForMonth(activeMonth) : Promise.resolve([]),
         getSavings(),
       ])
       setExpenses(exp)
+      setIncomes(inc)
       setPeople(p)
       setCategories(cats)
       setBudgetCategories(bCats)
@@ -141,6 +154,7 @@ export default function GastosScreen() {
   }, [load])
 
   useRealtimeSubscription("expenses", () => load(), () => load(), () => load())
+  useRealtimeSubscription("income", () => load(), () => load(), () => load())
 
   const openNew = () => {
     setEditing(null)
@@ -166,6 +180,53 @@ export default function GastosScreen() {
     setAssumeAvailable(!exp.budget_category_id && !exp.saving_id)
     setSavingId(exp.saving_id ?? "")
     setModalOpen(true)
+  }
+
+  const openWalletNew = () => {
+    setWalletPersonId(authPerson?.id ?? "")
+    setWalletAmount("")
+    setWalletDescription("")
+    setWalletDate(todayString())
+    setWalletModalOpen(true)
+  }
+
+  const lastAccionRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!accion) return
+    const key = `${accion}:${accionNonce ?? ""}`
+    if (lastAccionRef.current === key) return
+    lastAccionRef.current = key
+    const timer = setTimeout(() => {
+      if (accion === "nuevo") openNew()
+      else if (accion === "wallet") openWalletNew()
+    }, 0)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accion, accionNonce])
+
+  const handleWalletSubmit = async () => {
+    if (!walletPersonId || !walletAmount) {
+      Alert.alert("Error", "Completa persona y monto.")
+      return
+    }
+    setWalletSubmitting(true)
+    try {
+      const walletCategoryId = await findOrCreateWalletCategory()
+      if (!walletCategoryId) throw new Error("No se pudo obtener la categoría WALLET")
+      await createExpense({
+        person_id: walletPersonId,
+        amount: parseFloat(walletAmount),
+        description: walletDescription.trim() || "Pago Wallet",
+        date: walletDate,
+        expense_category_id: walletCategoryId,
+      })
+      setWalletModalOpen(false)
+      void load()
+    } catch {
+      Alert.alert("Error", "No se pudo registrar el pago.")
+    } finally {
+      setWalletSubmitting(false)
+    }
   }
 
   const openCatManager = (selectAfter = false, tab: ExpenseCategoryTab = "categoria") => {
@@ -221,6 +282,15 @@ export default function GastosScreen() {
       { text: "Cancelar", style: "cancel" },
       { text: "Eliminar", style: "destructive", onPress: async () => {
         try { await deleteExpense(id); load() } catch { Alert.alert("Error", "No se pudo eliminar.") }
+      }},
+    ])
+  }
+
+  const handleDeleteIncome = (id: string) => {
+    Alert.alert("Eliminar ingreso", "¿Estás segura?", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Eliminar", style: "destructive", onPress: async () => {
+        try { await deleteIncome(id); load() } catch { Alert.alert("Error", "No se pudo eliminar.") }
       }},
     ])
   }
@@ -332,6 +402,15 @@ export default function GastosScreen() {
     }
     return true
   })
+
+  const walletIncomes = useMemo(
+    () => incomes.filter((i) => i.income_categories?.name === "WALLET"),
+    [incomes]
+  )
+  const walletIncomeTotal = walletIncomes.reduce(
+    (s: number, i: IncomeWithRelations) => s + Number(i.amount),
+    0
+  )
 
   const itemsByTab = useCallback((tab: ExpenseCategoryTab) => {
     if (tab === "categoria") return filtered.filter((e) => !!e.budget_category_id && !e.saving_id)
@@ -603,7 +682,18 @@ export default function GastosScreen() {
                     <Text className="text-[10px] text-slate-400 underline">{allExpanded ? "Contraer todo" : "Expandir todo"}</Text>
                   </TouchableOpacity>
                 )
-              ) : view === "wallet" ? null : (
+              ) : view === "wallet" ? (
+                <View className="flex-row items-center gap-3">
+                  <TouchableOpacity onPress={() => router.push("/wallet-capturas")} className="flex-row items-center gap-1">
+                    <History size={12} color="#64748b" />
+                    <Text className="text-[10px] font-semibold text-slate-500">Historial</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={openWalletNew} className="flex-row items-center gap-1">
+                    <Plus size={12} color="#4f46e5" />
+                    <Text className="text-[10px] font-semibold text-indigo-600">Registrar</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
                 grouped.size > 0 && (
                   <TouchableOpacity onPress={() => { if (allExpanded) setExpandedCats(new Set()); else setExpandedCats(new Set(grouped.keys())) }}>
                     <Text className="text-[10px] text-slate-400 underline">{allExpanded ? "Contraer todo" : "Expandir todo"}</Text>
@@ -754,6 +844,47 @@ export default function GastosScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {view === "wallet" && (
+          <View className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mt-3">
+            <View className="flex-row items-center justify-between px-4 py-2.5 bg-emerald-50 border-b border-emerald-100">
+              <View className="flex-row items-center gap-1.5">
+                <ArrowDownLeft size={13} color="#059669" />
+                <Text className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wider">Ingresos Wallet</Text>
+              </View>
+              <Text className="text-xs font-bold text-emerald-600 tabular-nums">{formatWalletAmount(walletIncomeTotal)}</Text>
+            </View>
+            {walletIncomes.length === 0 ? (
+              <View className="px-4 py-6 items-center">
+                <Text className="text-xs text-slate-500">No hay ingresos Wallet capturados.</Text>
+                <Text className="text-[10px] text-slate-400 mt-1">Los abonos detectados se registran automáticamente.</Text>
+              </View>
+            ) : (
+              walletIncomes.map((inc) => (
+                <View key={inc.id} className="flex-row items-center px-4 py-2.5 border-b border-slate-100 last:border-b-0">
+                  <View className="flex-1 flex-row items-center min-w-0">
+                    <View className="size-7 rounded-full bg-emerald-100 items-center justify-center">
+                      <ArrowDownLeft size={13} color="#059669" />
+                    </View>
+                    <View className="ml-2.5 flex-1 min-w-0">
+                      <View className="flex-row items-center gap-1.5">
+                        <Text className="text-xs font-medium text-slate-900 truncate">{inc.description || "Ingreso Wallet"}</Text>
+                        <Text className="text-[10px] text-slate-400 shrink-0">{new Date(inc.date + "T12:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</Text>
+                      </View>
+                      {inc.people?.name && <Text className="text-[10px] text-slate-500">{inc.people.name}</Text>}
+                    </View>
+                  </View>
+                  <View className="flex-row items-center gap-3 shrink-0 ml-3">
+                    <Text className="text-xs font-semibold text-emerald-600 tabular-nums">+ {formatWalletAmount(Number(inc.amount))}</Text>
+                    <TouchableOpacity onPress={() => handleDeleteIncome(inc.id)} className="p-0.5">
+                      <Trash2 size={12} color="#e11d48" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        )}
 
         {selectedBudgetCatId && view === "categoria" && (
           <View className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mt-3">
@@ -1126,6 +1257,93 @@ export default function GastosScreen() {
             </View>
           </View>
         </View>
+      </Modal>
+
+      <Modal visible={walletModalOpen} animationType="slide" transparent>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1 justify-end">
+          <View className="bg-white rounded-t-2xl p-5 border-t border-slate-200 shadow-xl" style={{ paddingBottom: insets.bottom + 20 }}>
+            <View className="flex-row items-center justify-between mb-4">
+              <View className="flex-row items-center gap-2">
+                <CreditCard size={18} color="#2563eb" />
+                <Text className="text-base font-semibold text-slate-800">Registrar pago Wallet</Text>
+              </View>
+              <TouchableOpacity onPress={() => setWalletModalOpen(false)}>
+                <X size={20} color="#94a3b8" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView className="max-h-[70%]" keyboardShouldPersistTaps="handled">
+              <View className="space-y-3">
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Persona</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
+                    {people.map((p) => (
+                      <TouchableOpacity
+                        key={p.id}
+                        onPress={() => setWalletPersonId(p.id)}
+                        className={`px-3 py-1.5 rounded-xl border ${walletPersonId === p.id ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                      >
+                        <Text className={`text-xs ${walletPersonId === p.id ? "text-white" : "text-slate-600"}`}>{p.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Monto</Text>
+                  <TextInput
+                    className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800"
+                    placeholder="0"
+                    placeholderTextColor="#94a3b8"
+                    value={walletAmount}
+                    onChangeText={setWalletAmount}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Fecha</Text>
+                  <TouchableOpacity
+                    onPress={() => setWalletDatePickerOpen(true)}
+                    className="h-10 px-3 rounded-xl border border-slate-200 bg-white flex-row items-center"
+                  >
+                    <Calendar size={14} color="#94a3b8" />
+                    <Text className="ml-2 text-sm text-slate-800">{walletParsedDate.toLocaleDateString("es-CO")}</Text>
+                  </TouchableOpacity>
+                  <DatePickerModal
+                    date={walletParsedDate}
+                    onChange={(d) => setWalletDate(toLocalDateString(d))}
+                    visible={walletDatePickerOpen}
+                    onClose={() => setWalletDatePickerOpen(false)}
+                  />
+                </View>
+
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Concepto</Text>
+                  <TextInput
+                    className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800"
+                    placeholder="Pago Wallet"
+                    placeholderTextColor="#94a3b8"
+                    value={walletDescription}
+                    onChangeText={setWalletDescription}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              onPress={handleWalletSubmit}
+              disabled={walletSubmitting}
+              className="h-11 rounded-xl bg-indigo-600 items-center justify-center mt-4"
+            >
+              {walletSubmitting ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <Text className="text-sm font-semibold text-white">Registrar pago</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   )
