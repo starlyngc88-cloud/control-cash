@@ -96,6 +96,7 @@ eas build --profile production  # AAB (Google Play)
 ```
 - `mobile/eas.json` usa `cli.appVersionSource: "local"` y el profile `preview` genera APK.
 - **Importante:** `expo-font` debe quedarse en `~14.0.12`. Si Expo lo duplica en `expo/node_modules`, el APK crashea al abrir con `NoSuchMethodError: getDirectConverter` (ver `ai/architecture.md`).
+- La APK siempre se genera por **EAS / expo.dev** (`eas build --profile preview --platform android`); el build local con `gradlew :app:assembleDebug` falla en el linking nativo de `expo-modules-core`.
 
 ---
 
