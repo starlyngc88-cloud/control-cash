@@ -31,6 +31,7 @@ import { useLanguage } from "@/i18n/useLanguage"
 import { friendlyError } from "@/lib/errors"
 import { useHeaderActions } from "@/components/HeaderActionsContext"
 import { Tooltip } from "@/components/ui/tooltip"
+import { GastosFuturosTabs } from "@/components/gastos-futuros/GastosFuturosTabs"
 
 function getUrgencyClass(expectedDate: string): string {
   const now = new Date()
@@ -381,6 +382,7 @@ setExpectedDate(fe.expected_date)
 
   return (
     <div>
+      <GastosFuturosTabs />
       {error && <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300 mb-4">{error}</div>}
       <Dialog open={openCat} onOpenChange={(v) => { if (!v) setEditingCat(null); setOpenCat(v) }}>
         <DialogContent className="sm:max-w-md">

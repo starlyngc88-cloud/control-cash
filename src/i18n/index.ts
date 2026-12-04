@@ -30,6 +30,10 @@ export interface Dictionary {
     ultimosGastos: string
     sinIngresos: string
     sinGastos: string
+    tabCalendar: string
+    tabAlerts: string
+    tabAnalysis: string
+    tabActivity: string
   }
   gastos: {
     title: string
@@ -273,6 +277,79 @@ export interface Dictionary {
     successMessage: string
     noNext30: string
     noNext90: string
+    tabPlanning: string
+    tabRecurring: string
+    tabCredits: string
+  }
+  recurringCommitments: {
+    title: string
+    subtitle: string
+    newTitle: string
+    editTitle: string
+    name: string
+    namePlaceholder: string
+    description: string
+    descriptionPlaceholder: string
+    category: string
+    targetAmount: string
+    savedAmount: string
+    nextDueDate: string
+    frequency: string
+    customMonths: string
+    status: string
+    statusActive: string
+    statusPaid: string
+    statusPaused: string
+    save: string
+    saveChanges: string
+    deleteTitle: string
+    deleteConfirm: string
+    markPaid: string
+    renew: string
+    pause: string
+    resume: string
+    monthlySaving: string
+    monthsLeft: string
+    progress: string
+    empty: string
+    searchPlaceholder: string
+    totalTarget: string
+    totalSaved: string
+    totalMonthly: string
+    urgent: string
+    upcoming: string
+    onTrack: string
+    nextDue: string
+    viewAll: string
+    dashboardTitle: string
+    dashboardEmpty: string
+    categories: {
+      seguros: string
+      mantenimiento: string
+      impuestos: string
+      suscripciones: string
+      otros: string
+    }
+    frequencies: {
+      monthly: string
+      quarterly: string
+      semiannual: string
+      annual: string
+      custom: string
+    }
+    paymentTitle: string
+    paymentDate: string
+    renewAutomatically: string
+    nextCyclePreview: string
+    payWithoutRenew: string
+    successSaved: string
+    successPaid: string
+    successDeleted: string
+    filterAll: string
+    filterActive: string
+    filterPaused: string
+    filterPaid: string
+    calendarTitle: string
   }
   compromisos: {
     title: string

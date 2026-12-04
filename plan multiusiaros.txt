@@ -1,0 +1,27 @@
+# Plan: Evolución a usuarios independientes + núcleos familiares (KellyCash)
+
+## Contexto / donde quedamos
+- Se cerró el análisis de viabilidad para evolucionar la app a usuarios independientes + núcleos familiares con economía compartida.
+- Se entregó diagnóstico estructurado: estado actual, viabilidad propuesta, riesgos, estrategia por fases.
+- Última respuesta emitida: desventajas / grandes problemas del cambio propuesto.
+
+## Estado actual detectado
+- Auth: `allowed_users` (email, activo) + `user_roles` (admin/user); 2 usuarios iniciales.
+- Mobile: `findOrCreatePersonForUser(userId, email)` -> persona por `user_id`.
+- Web: `Person` sin `user_id`; finanzas por `person_id`; dashboard agrega global.
+- Tareas: ya per-user (`Task.user_id`, `TaskCategory.user_id`).
+- Wallet: categorías globales por nombre (WALLET).
+- Local storage: web `dashboard-months`, `cashflow-filter`; mobile `wallet_captures_v1`.
+- RLS: `user_id = auth.uid()` OR admin-by-email.
+
+## Viabilidad propuesta
+- Familias + memberships; personas por user; economía compartida por familia; dashboard por familia.
+
+## Riesgos
+- Falta entidad familiar; inconsistencia persona/user; dashboard global; RLS compleja; wallet global; local storage; acoplamiento alto.
+
+## Fases migración
+- F0 baseline; F1 familias+memberships+backfill; F2 economía por familia; F3 tareas por familia; F4 sync web+mobile.
+
+## Decisión pendiente del usuario
+- Confirmar si se arranca la implementación del plan (fases) o se sigue con otras tareas primero.

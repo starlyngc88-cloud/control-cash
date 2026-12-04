@@ -5,10 +5,12 @@ import Link from "next/link"
 import { getDashboardData, getMonthlyBudgets, getCashflowData, getCategoryCashflowData, type CategoryCashflowItem } from "@/lib/db"
 import type { CashflowPoint } from "@/lib/db"
 import type { Income, Expense, Person } from "@/types"
-import { Wallet, TrendingDown, TrendingUp, ClipboardList } from "lucide-react"
+import { Wallet, TrendingDown, TrendingUp, ClipboardList, CalendarDays, LineChart, Activity, Bell } from "lucide-react"
 import { useLanguage } from "@/i18n/useLanguage"
 import { useCashflowFilter, autoGranularity, granularityLabel } from "@/components/contexts/CashflowFilterContext"
 import { FinancialInsights } from "@/components/FinancialInsights"
+import { RecurringCommitmentsCard } from "@/components/recurring-commitments/RecurringCommitmentsCard"
+import { DashboardTabs, type DashboardTab } from "@/components/dashboard/DashboardTabs"
 import { Tooltip } from "@/components/ui/tooltip"
 import {
   Chart as ChartJS,
@@ -42,6 +44,8 @@ type DashboardData = {
   recentExpenses: RecentExpense[]
 }
 
+type DashboardTabValue = "calendar" | "alerts" | "analysis" | "activity"
+
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
 const PALETTE = ["#6366f1", "#f43f5e", "#10b981", "#f59e0b", "#0ea5e9", "#a855f7", "#84cc16", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6", "#22c55e"]
@@ -66,9 +70,17 @@ export default function DashboardPage() {
   const [categoryItems, setCategoryItems] = useState<CategoryCashflowItem[]>([])
   const [categoryLabels, setCategoryLabels] = useState<string[]>([])
   const [selectedCategories, setSelectedCategories] = useState<string[] | null>(null)
+  const [activeTab, setActiveTab] = useState<DashboardTabValue>("calendar")
   const [loading, setLoading] = useState(true)
   const { t, fmt } = useLanguage()
   const d = t.dashboard
+
+  const dashboardTabs: DashboardTab[] = [
+    { value: "calendar", label: d.tabCalendar, icon: CalendarDays },
+    { value: "alerts", label: d.tabAlerts, icon: Bell },
+    { value: "analysis", label: d.tabAnalysis, icon: LineChart },
+    { value: "activity", label: d.tabActivity, icon: Activity },
+  ]
 
   const months = useMemo(() => monthsBetween(startDate, endDate), [startDate, endDate])
   const granularity = autoGranularity(startDate, endDate)
@@ -263,104 +275,117 @@ export default function DashboardPage() {
         </Tooltip>
       </div>
 
-      <FinancialInsights />
+      <DashboardTabs
+        tabs={dashboardTabs}
+        value={activeTab}
+        onChange={(value) => setActiveTab(value as DashboardTabValue)}
+      />
 
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-semibold text-slate-800">Gastos por Categoría</h3>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
-                Vista: {granularityLabel(granularity)}
-              </span>
-              {categoryItems.length > 0 && (
-                <CategoryMultiSelect
-                  items={categoryItems.map((i) => i.name)}
-                  value={selectedCategories}
-                  onChange={setSelectedCategories}
-                />
+      {activeTab === "calendar" && <RecurringCommitmentsCard />}
+
+      {activeTab === "analysis" && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-slate-800">Gastos por Categoría</h3>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
+                  Vista: {granularityLabel(granularity)}
+                </span>
+                {categoryItems.length > 0 && (
+                  <CategoryMultiSelect
+                    items={categoryItems.map((i) => i.name)}
+                    value={selectedCategories}
+                    onChange={setSelectedCategories}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="relative h-64">
+              {categoryChartData ? (
+                <Line data={categoryChartData} options={categoryOptions} />
+              ) : (
+                <div className="flex items-center justify-center h-full text-xs text-slate-400">
+                  Sin datos para el período seleccionado
+                </div>
               )}
             </div>
           </div>
-          <div className="relative h-64">
-            {categoryChartData ? (
-              <Line data={categoryChartData} options={categoryOptions} />
-            ) : (
-              <div className="flex items-center justify-center h-full text-xs text-slate-400">
-                Sin datos para el período seleccionado
-              </div>
-            )}
+
+          <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-slate-800">Flujo de Caja</h3>
+              <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
+                Vista: {granularityLabel(granularity)}
+              </span>
+            </div>
+            <div className="relative h-64">
+              {cashflowChartData ? (
+                <Line data={cashflowChartData} options={cashflowOptions} />
+              ) : (
+                <div className="flex items-center justify-center h-full text-xs text-slate-400">
+                  Sin datos para el período seleccionado
+                </div>
+              )}
+            </div>
           </div>
         </div>
+      )}
 
-        <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-semibold text-slate-800">Flujo de Caja</h3>
-            <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
-              Vista: {granularityLabel(granularity)}
-            </span>
-          </div>
-          <div className="relative h-64">
-            {cashflowChartData ? (
-              <Line data={cashflowChartData} options={cashflowOptions} />
+      {activeTab === "alerts" && <FinancialInsights />}
+
+      {activeTab === "activity" && (
+        <div className="space-y-4">
+          {/* Recent Movements */}
+          <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
+            <h3 className="text-sm font-semibold text-slate-800 mb-2">Últimos movimientos</h3>
+            {(!data?.recentIncomes.length && !data?.recentExpenses.length) ? (
+              <p className="text-xs text-slate-500">Sin movimientos en este período</p>
             ) : (
-              <div className="flex items-center justify-center h-full text-xs text-slate-400">
-                Sin datos para el período seleccionado
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Movements */}
-      <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-800 mb-2">Últimos movimientos</h3>
-        {(!data?.recentIncomes.length && !data?.recentExpenses.length) ? (
-          <p className="text-xs text-slate-500">Sin movimientos en este período</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Fecha</th>
-                  <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Descripción</th>
-                  <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Persona</th>
-                  <th scope="col" className="px-3 py-2 text-right text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Monto</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-slate-100">
-                {[...(data?.recentIncomes.map(i => ({ ...i, _tipo: "ingreso" as const })) ?? []),
-                   ...(data?.recentExpenses.map(e => ({ ...e, _tipo: "gasto" as const })) ?? [])
-                 ]
-                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                  .slice(0, 8)
-                  .map((mov) => (
-                    <tr key={`${mov._tipo}-${mov.id}`} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-3 py-2 whitespace-nowrap text-[10px] text-slate-500">
-                        {new Date(mov.date).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className={`h-7 w-7 flex-shrink-0 rounded-full flex items-center justify-center ${mov._tipo === "ingreso" ? "bg-emerald-100 text-emerald-600" : "bg-rose-100 text-rose-600"}`}>
-                            {mov._tipo === "ingreso" ? <TrendingDown className="size-3" /> : <TrendingUp className="size-3" />}
-                          </div>
-                          <div className="ml-2">
-                            <div className="text-[10px] font-medium text-slate-900">{mov.description || "Sin concepto"}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 whitespace-nowrap text-[10px] text-slate-500">{mov.people?.name}</td>
-                      <td className={`px-3 py-2 whitespace-nowrap text-right text-[10px] font-semibold ${mov._tipo === "ingreso" ? "text-emerald-600" : "text-rose-600"}`}>
-                        {mov._tipo === "ingreso" ? "+" : "-"}{fmt(mov.amount)}
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Fecha</th>
+                      <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Descripción</th>
+                      <th scope="col" className="px-3 py-2 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Persona</th>
+                      <th scope="col" className="px-3 py-2 text-right text-[9px] font-semibold text-slate-500 uppercase tracking-wider">Monto</th>
                     </tr>
-                  ))}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-slate-100">
+                    {[...(data?.recentIncomes.map(i => ({ ...i, _tipo: "ingreso" as const })) ?? []),
+                       ...(data?.recentExpenses.map(e => ({ ...e, _tipo: "gasto" as const })) ?? [])
+                     ]
+                      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      .slice(0, 8)
+                      .map((mov) => (
+                        <tr key={`${mov._tipo}-${mov.id}`} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-3 py-2 whitespace-nowrap text-[10px] text-slate-500">
+                            {new Date(mov.date).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <div className="flex items-center">
+                              <div className={`h-7 w-7 flex-shrink-0 rounded-full flex items-center justify-center ${mov._tipo === "ingreso" ? "bg-emerald-100 text-emerald-600" : "bg-rose-100 text-rose-600"}`}>
+                                {mov._tipo === "ingreso" ? <TrendingDown className="size-3" /> : <TrendingUp className="size-3" />}
+                              </div>
+                              <div className="ml-2">
+                                <div className="text-[10px] font-medium text-slate-900">{mov.description || "Sin concepto"}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-[10px] text-slate-500">{mov.people?.name}</td>
+                          <td className={`px-3 py-2 whitespace-nowrap text-right text-[10px] font-semibold ${mov._tipo === "ingreso" ? "text-emerald-600" : "text-rose-600"}`}>
+                            {mov._tipo === "ingreso" ? "+" : "-"}{fmt(mov.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

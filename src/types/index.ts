@@ -185,3 +185,37 @@ export interface Task {
   sync_status: TaskSyncStatus
   version: number
 }
+
+export type RecurringCommitmentCategory =
+  | "seguros"
+  | "mantenimiento"
+  | "impuestos"
+  | "suscripciones"
+  | "otros"
+
+export type RecurringCommitmentFrequency =
+  | "monthly"
+  | "quarterly"
+  | "semiannual"
+  | "annual"
+  | "custom"
+
+export type RecurringCommitmentStatus = "active" | "paid" | "paused"
+
+export interface RecurringCommitment {
+  id: string
+  user_id: string
+  name: string
+  description: string
+  category: RecurringCommitmentCategory
+  target_amount: number
+  saved_amount: number
+  next_due_date: string
+  frequency: RecurringCommitmentFrequency
+  custom_months: number | null
+  cycle_start_date: string
+  status: RecurringCommitmentStatus
+  last_paid_date: string | null
+  created_at: string
+  updated_at: string
+}

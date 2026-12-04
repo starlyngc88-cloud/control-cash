@@ -130,6 +130,25 @@ export const taskSchema = z.object({
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)").nullable().optional(),
 })
 
+export const recurringCommitmentSchema = z
+  .object({
+    name: z.string().trim().min(1, "El nombre es obligatorio").max(MAX_STR),
+    description: z.string().trim().max(MAX_DESC).default(""),
+    category: z.enum(["seguros", "mantenimiento", "impuestos", "suscripciones", "otros"]),
+    target_amount: z.number().positive("El monto objetivo debe ser positivo").finite(),
+    saved_amount: z.number().min(0, "El ahorro acumulado no puede ser negativo").finite().default(0),
+    next_due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
+    frequency: z.enum(["monthly", "quarterly", "semiannual", "annual", "custom"]),
+    custom_months: z.number().int().min(1, "Debe ser al menos 1 mes").max(120).nullable().optional(),
+    cycle_start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)").optional(),
+    status: z.enum(["active", "paid", "paused"]).default("active"),
+    last_paid_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)").nullable().optional(),
+  })
+  .refine((value) => value.frequency !== "custom" || (value.custom_months ?? 0) >= 1, {
+    message: "Indicá los meses de la frecuencia personalizada",
+    path: ["custom_months"],
+  })
+
 export type PersonInput = z.input<typeof personSchema>
 export type IncomeInput = z.input<typeof incomeSchema>
 export type ExpenseInput = z.input<typeof expenseSchema>
@@ -147,3 +166,4 @@ export type AmortizationScheduleInput = z.input<typeof amortizationScheduleSchem
 export type AllowedUserInput = z.input<typeof allowedUserSchema>
 export type TaskCategoryInput = z.input<typeof taskCategorySchema>
 export type TaskInput = z.input<typeof taskSchema>
+export type RecurringCommitmentInput = z.input<typeof recurringCommitmentSchema>

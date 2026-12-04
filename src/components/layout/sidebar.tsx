@@ -56,7 +56,9 @@ export function Sidebar() {
         <nav className="flex flex-col items-center gap-3 mt-8">
           {links.map((link) => {
             const Icon = iconMap[link.key]?.icon
-            const isActive = pathname === link.href
+            const isActive =
+              pathname === link.href ||
+              (link.href === "/gastos-futuros" && pathname.startsWith("/gastos-futuros/"))
             return (
               <Link
                 key={link.href}
@@ -111,7 +113,9 @@ export function Sidebar() {
       {/* Nav */}
       <nav className="flex-1 py-3 px-1.5 space-y-0.5 overflow-y-auto custom-scrollbar">
         {links.map((link) => {
-          const isActive = pathname === link.href
+          const isActive =
+            pathname === link.href ||
+            (link.href === "/gastos-futuros" && pathname.startsWith("/gastos-futuros/"))
           const iconData = iconMap[link.key]
           const Icon = iconData?.icon
           return (
