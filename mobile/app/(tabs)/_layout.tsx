@@ -1,8 +1,9 @@
 import { useState, useRef } from "react"
 import { Tabs, useRouter } from "expo-router"
 import { View, Text, TouchableOpacity, Modal, Pressable, Animated } from "react-native"
-import { Home, TrendingUp, TrendingDown, PiggyBank, Settings, Handshake, Clock, Plus, LayoutTemplate, ListTodo } from "lucide-react-native"
+import { Home, TrendingUp, TrendingDown, PiggyBank, Settings, Handshake, Clock, Plus, LayoutTemplate, ListTodo, CalendarClock } from "lucide-react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { useAuth } from "@/providers/AuthProvider"
 
 const tabs = [
   { name: "index", title: "Inicio", icon: Home },
@@ -13,6 +14,7 @@ const tabs = [
 
 const moreOptions = [
   { name: "mis-tareas", title: "Mis tareas", icon: ListTodo, color: "#4f46e5" },
+  { name: "compromisos-recurrentes", title: "Compromisos recurrentes", icon: CalendarClock, color: "#10b981" },
   { name: "hucha", title: "Hucha", icon: PiggyBank, color: "#f59e0b" },
   { name: "compromisos", title: "Compromisos", icon: Handshake, color: "#8b5cf6" },
   { name: "gastos-futuros", title: "Gastos Futuros", icon: Clock, color: "#06b6d4" },
@@ -22,6 +24,7 @@ const moreOptions = [
 export default function TabsLayout() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const { activeWorkspaceId } = useAuth()
   const [moreVisible, setMoreVisible] = useState(false)
   const slideAnim = useRef(new Animated.Value(0)).current
 
@@ -39,6 +42,7 @@ export default function TabsLayout() {
   return (
     <>
       <Tabs
+        key={activeWorkspaceId ?? "no-workspace"}
         screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: "#4f46e5",
@@ -68,6 +72,7 @@ export default function TabsLayout() {
           />
         ))}
         <Tabs.Screen name="mis-tareas" options={{ href: null }} />
+        <Tabs.Screen name="compromisos-recurrentes" options={{ href: null }} />
         <Tabs.Screen name="hucha" options={{ href: null }} />
         <Tabs.Screen name="ajustes" options={{ href: null }} />
         <Tabs.Screen name="compromisos" options={{ href: null }} />
@@ -121,7 +126,7 @@ export default function TabsLayout() {
                   key={opt.name}
                   onPress={() => {
                     closeMore()
-                    setTimeout(() => router.push({ pathname: `/(tabs)/${opt.name}` }), 200)
+                    setTimeout(() => router.push({ pathname: `/(tabs)/${opt.name}` as any }), 200)
                   }}
                   style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12 }}
                 >

@@ -1,6 +1,7 @@
 import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
+import WorkspaceSelector from "@/components/WorkspaceSelector"
 import { useRouter, type Href } from "expo-router"
 import { LogOut, User, Mail, ShieldCheck, CalendarClock, CircleDollarSign, LayoutTemplate, Users, Settings, BookOpen, CreditCard, ChevronRight, type LucideIcon } from "lucide-react-native"
 
@@ -44,6 +45,12 @@ export default function AjustesScreen() {
             <Text className="text-[10px] text-slate-400">KellyCash</Text>
           </View>
         </View>
+      </View>
+
+      {/* Workspace */}
+      <View className="mx-4 mb-3">
+        <Text className="text-[10px] font-medium text-slate-400 mb-1.5 ml-1">Espacio de trabajo</Text>
+        <WorkspaceSelector />
       </View>
 
       {/* Info */}

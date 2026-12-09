@@ -3,6 +3,7 @@ import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, Modal, Tex
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
+import { useLanguage } from "@/i18n"
 import { getAllowedUsers, createAllowedUser, updateAllowedUser, deleteAllowedUser, getUserRole, updateUserRole } from "@/services/api"
 import { supabase } from "@/lib/supabase"
 import { Shield, Users, Key, X, Plus, Trash2, Mail, Lock } from "lucide-react-native"
@@ -12,6 +13,7 @@ export default function PersonalizacionScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { user } = useAuth()
+  const { language, currency, setLanguage, setCurrency } = useLanguage()
   const [allowedUsers, setAllowedUsers] = useState<AllowedUser[]>([])
   const [userRole, setUserRole] = useState<UserRole | null>(null)
   const [loading, setLoading] = useState(true)
@@ -22,8 +24,6 @@ export default function PersonalizacionScreen() {
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
-  const [language, setLanguage] = useState("standard")
-  const [currency, setCurrency] = useState("COP")
 
   const isAdmin = userRole?.role === "admin"
 
@@ -139,7 +139,7 @@ export default function PersonalizacionScreen() {
                 <Text className={`text-xs font-medium ${language === "kellycaribe" ? "text-white" : "text-slate-600"}`}>KellyCaribe</Text>
               </TouchableOpacity>
             </View>
-            <Text className="text-[10px] text-slate-400 mt-1">Próximamente</Text>
+            <Text className="text-[10px] text-slate-400 mt-1">Se guarda por espacio de trabajo</Text>
           </View>
           <View className="px-4 py-3">
             <Text className="text-xs font-medium text-slate-600 mb-2">Moneda</Text>

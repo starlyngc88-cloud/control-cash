@@ -12,7 +12,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 function RootLayoutNav() {
-  const { user, loading } = useAuth()
+  const { user, loading, mustChangePassword } = useAuth()
   const segments = useSegments()
   const pathname = usePathname()
   const router = useRouter()
@@ -30,13 +30,18 @@ function RootLayoutNav() {
 
     const inAuthGroup = segments[0] === "(auth)"
     const atRootIndex = pathname === "/"
+    const atChangePassword = pathname === "/cambiar-contrasena"
 
-    if (user && atRootIndex) {
+    if (user && mustChangePassword && !atChangePassword) {
+      router.replace("/cambiar-contrasena" as any)
+    } else if (user && !mustChangePassword && atChangePassword) {
+      router.replace("/(tabs)")
+    } else if (user && atRootIndex) {
       router.replace("/(tabs)")
     } else if (!user && !inAuthGroup) {
       router.replace("/(auth)/login")
     }
-  }, [user, loading, segments, pathname, router])
+  }, [user, loading, mustChangePassword, segments, pathname, router])
 
   if (loading) {
     return (

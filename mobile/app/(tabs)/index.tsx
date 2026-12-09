@@ -6,11 +6,13 @@ import { getDashboardData, getCashflowData, getCategoryCashflowData, getMonthlyB
 import { formatCurrency } from "@/utils/format"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
-import { Wallet, TrendingUp, TrendingDown, PiggyBank, ChevronRight, AlertTriangle, ListTodo, type LucideIcon } from "lucide-react-native"
+import { Wallet, TrendingUp, TrendingDown, PiggyBank, ChevronRight, AlertTriangle, ListTodo, CalendarDays, Bell, Activity, LineChart as LineChartIcon, type LucideIcon } from "lucide-react-native"
 import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory } from "@/types/database"
 import LineChart from "@/components/LineChart"
 import DateFilter from "@/components/DateFilter"
 import CategoryFilter from "@/components/CategoryFilter"
+import WorkspaceSelector from "@/components/WorkspaceSelector"
+import RecurringCommitmentsCard from "@/components/recurring/RecurringCommitmentsCard"
 
 const PALETTE = ["#6366f1", "#f43f5e", "#10b981", "#f59e0b", "#0ea5e9", "#a855f7", "#84cc16", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6", "#22c55e"]
 
@@ -102,6 +104,7 @@ export default function DashboardScreen() {
   const [insights, setInsights] = useState<FinancialInsight[]>([])
   const [chartTab, setChartTab] = useState<"categorias" | "flujo">("categorias")
   const [alertIndex, setAlertIndex] = useState(0)
+  const [activeTab, setActiveTab] = useState<"calendar" | "alerts" | "analysis" | "activity">("calendar")
   const navNonceRef = useRef(0)
 
   const contentWidth = screenWidth - 32
@@ -306,6 +309,10 @@ export default function DashboardScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
     >
       <View>
+        <View style={{ marginBottom: 12 }}>
+          <WorkspaceSelector />
+        </View>
+
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <Text style={{ fontSize: 18, fontWeight: "700", color: "#1e293b" }}>Resumen</Text>
           <DateFilter months={months} onChange={setMonths} />
@@ -391,7 +398,31 @@ export default function DashboardScreen() {
           })}
         </View>
 
-        {insights.length > 0 && (
+        <View style={{ flexDirection: "row", backgroundColor: "#f1f5f9", borderRadius: 12, padding: 3, marginBottom: 12 }}>
+          {([
+            ["calendar", "Calendario", CalendarDays],
+            ["alerts", "Alertas", Bell],
+            ["analysis", "Análisis", LineChartIcon],
+            ["activity", "Actividad", Activity],
+          ] as const).map(([key, label, Icon]) => (
+            <TouchableOpacity
+              key={key}
+              onPress={() => setActiveTab(key)}
+              style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: activeTab === key ? "white" : "transparent" }}
+            >
+              <Icon size={14} color={activeTab === key ? "#4f46e5" : "#94a3b8"} />
+              <Text style={{ fontSize: 9, fontWeight: "600", color: activeTab === key ? "#4f46e5" : "#64748b" }}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {activeTab === "calendar" && (
+          <View style={{ marginBottom: 12 }}>
+            <RecurringCommitmentsCard />
+          </View>
+        )}
+
+        {activeTab === "alerts" && insights.length > 0 && (
           <View style={{ marginBottom: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -436,6 +467,7 @@ export default function DashboardScreen() {
           </View>
         )}
 
+        {activeTab === "analysis" && (
         <View style={{ backgroundColor: "white", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#f1f5f9", marginBottom: 12 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>
@@ -497,7 +529,10 @@ export default function DashboardScreen() {
             )}
           </View>
         </View>
+        )}
 
+        {activeTab === "activity" && (
+        <>
         <Text style={{ fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 8 }}>Últimos movimientos</Text>
         <View style={{ backgroundColor: "white", borderRadius: 12, borderWidth: 1, borderColor: "#f1f5f9", overflow: "hidden" }}>
           {recentMovements.length === 0 ? (
@@ -553,6 +588,8 @@ export default function DashboardScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        </>
+        )}
       </View>
     </ScrollView>
   )

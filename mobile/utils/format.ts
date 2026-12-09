@@ -9,9 +9,32 @@ export function todayString(): string {
   return toLocalDateString(new Date())
 }
 
-export function formatCurrency(amount: number): string {
+export type Currency = "COP" | "EUR"
+
+const CURRENCY_CONFIG: Record<Currency, { locale: string; symbol: string }> = {
+  COP: { locale: "es-CO", symbol: "$" },
+  EUR: { locale: "es-ES", symbol: "€" },
+}
+
+let ACTIVE_CURRENCY: Currency = "COP"
+
+export function setActiveCurrency(currency: Currency) {
+  ACTIVE_CURRENCY = currency
+}
+
+export function getActiveCurrency(): Currency {
+  return ACTIVE_CURRENCY
+}
+
+export function currencySymbol(currency: Currency = ACTIVE_CURRENCY): string {
+  return CURRENCY_CONFIG[currency].symbol
+}
+
+export function formatCurrency(amount: number, currency?: Currency): string {
+  const cur = currency ?? ACTIVE_CURRENCY
+  const config = CURRENCY_CONFIG[cur] ?? CURRENCY_CONFIG.COP
   // Hasta 2 decimales (igual que numeric(12,2) en la BD): nunca redondea el valor guardado
-  return `€${amount.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return `${config.symbol}${amount.toLocaleString(config.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export function formatDate(dateStr: string): string {

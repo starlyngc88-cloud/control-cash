@@ -102,25 +102,38 @@ function FilterSelect({
     <View>
       <TouchableOpacity
         onPress={() => setVisible(true)}
+        activeOpacity={0.7}
         style={{
           flex: 1,
-          height: 36,
+          minHeight: 54,
           borderRadius: 12,
-          backgroundColor: "white",
+          backgroundColor: active ? "#eef2ff" : "white",
           borderWidth: 1,
           borderColor: active ? "#c7d2fe" : "#e2e8f0",
           paddingHorizontal: 10,
-          flexDirection: "row",
-          alignItems: "center",
+          paddingVertical: 8,
           justifyContent: "center",
-          gap: 6,
+          gap: 4,
         }}
       >
-        <Icon size={13} color={active ? "#4f46e5" : "#94a3b8"} />
-        <Text style={{ fontSize: 11, fontWeight: "600", color: active ? "#4f46e5" : "#475569" }} numberOfLines={1}>
-          {active && selected ? selected.label : label}
-        </Text>
-        <ChevronDown size={13} color={active ? "#4f46e5" : "#94a3b8"} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon size={12} color={active ? "#4f46e5" : "#94a3b8"} />
+          <Text
+            style={{ fontSize: 9, fontWeight: "700", color: active ? "#4f46e5" : "#94a3b8", textTransform: "uppercase", letterSpacing: 0.3 }}
+            numberOfLines={1}
+          >
+            {label}
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text
+            style={{ flex: 1, fontSize: 12, fontWeight: "600", color: active ? "#4338ca" : "#475569" }}
+            numberOfLines={1}
+          >
+            {selected ? selected.label : label}
+          </Text>
+          <ChevronDown size={13} color={active ? "#4f46e5" : "#94a3b8"} />
+        </View>
       </TouchableOpacity>
 
       <Modal visible={visible} animationType="slide" transparent>
@@ -560,7 +573,7 @@ export default function MisTareasScreen() {
         </View>
       </View>
 
-      <View className="flex-row items-center gap-1.5 px-4 mb-3">
+      <View className="flex-row items-stretch gap-2 px-4 mb-3">
         <FilterSelect
           icon={ListTodo}
           label={dict.estado}

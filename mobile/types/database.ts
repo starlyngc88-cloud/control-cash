@@ -5,6 +5,40 @@ export interface Person {
   created_at?: string
 }
 
+export type WorkspaceKind = "family" | "business" | "personal"
+
+export interface Workspace {
+  id: string
+  name: string
+  kind: WorkspaceKind
+  currency: "COP" | "EUR"
+  language: "standard" | "kellycaribe"
+  created_by: string | null
+  created_at: string
+}
+
+export type WorkspaceMemberRole = "owner" | "member"
+
+export interface WorkspaceMember {
+  id: string
+  workspace_id: string
+  user_id: string
+  email: string
+  role: WorkspaceMemberRole
+  status: "active" | "inactive"
+  is_default: boolean
+  created_at: string
+}
+
+export interface UserProfile {
+  user_id: string
+  email: string
+  is_root: boolean
+  must_change_password: boolean
+  active_workspace_id: string | null
+  created_at: string
+}
+
 export type ExpenseCategoryTab = "categoria" | "disponible" | "hucha" | "wallet"
 
 export interface ExpenseCategory {
@@ -244,4 +278,57 @@ export interface Task {
   deleted_at?: string | null
   sync_status?: TaskSyncStatus
   version?: number
+}
+
+
+export type RecurringCommitmentFrequency =
+  | "monthly"
+  | "quarterly"
+  | "semiannual"
+  | "annual"
+  | "custom"
+
+export type RecurringContributionFrequency = "monthly" | "biweekly" | "weekly"
+
+export type RecurringCommitmentStatus = "active" | "paid" | "paused"
+
+export interface RecurringCommitmentCategoryItem {
+  id: string
+  user_id?: string
+  name: string
+  created_at?: string
+}
+
+export interface RecurringCommitment {
+  id: string
+  user_id?: string
+  name: string
+  description: string
+  category: string
+  target_amount: number
+  saved_amount: number
+  next_due_date: string
+  frequency: RecurringCommitmentFrequency
+  custom_months: number | null
+  contribution_frequency: RecurringContributionFrequency
+  cycle_start_date: string
+  status: RecurringCommitmentStatus
+  last_paid_date: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface RecurringCommitmentInput {
+  name: string
+  description?: string
+  category: string
+  target_amount: number
+  saved_amount?: number
+  next_due_date: string
+  frequency: RecurringCommitmentFrequency
+  custom_months?: number | null
+  contribution_frequency?: RecurringContributionFrequency
+  cycle_start_date?: string
+  status?: RecurringCommitmentStatus
+  last_paid_date?: string | null
 }
