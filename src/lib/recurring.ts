@@ -1,19 +1,11 @@
 import { toLocalDateString, todayString } from "@/lib/utils"
 import type {
   RecurringCommitment,
-  RecurringCommitmentCategory,
   RecurringCommitmentFrequency,
+  RecurringContributionFrequency,
 } from "@/types"
 
 const MS_PER_DAY = 86_400_000
-
-export const RECURRING_CATEGORIES: RecurringCommitmentCategory[] = [
-  "seguros",
-  "mantenimiento",
-  "impuestos",
-  "suscripciones",
-  "otros",
-]
 
 export const RECURRING_FREQUENCIES: RecurringCommitmentFrequency[] = [
   "monthly",
@@ -21,6 +13,12 @@ export const RECURRING_FREQUENCIES: RecurringCommitmentFrequency[] = [
   "semiannual",
   "annual",
   "custom",
+]
+
+export const CONTRIBUTION_FREQUENCIES: RecurringContributionFrequency[] = [
+  "monthly",
+  "biweekly",
+  "weekly",
 ]
 
 export function parseLocalDate(dateStr: string): Date {
@@ -37,8 +35,15 @@ export function daysUntil(dateStr: string, today: string = todayString()): numbe
   return daysBetween(today, dateStr)
 }
 
+function calendarMonthsLeft(dateStr: string, today: string = todayString()): number {
+  const due = parseLocalDate(dateStr)
+  const now = parseLocalDate(today)
+  const diff = (due.getFullYear() - now.getFullYear()) * 12 + (due.getMonth() - now.getMonth())
+  return Math.max(1, diff)
+}
+
 export function monthsLeft(dateStr: string, today: string = todayString()): number {
-  return Math.max(1, Math.ceil(daysUntil(dateStr, today) / 30.44))
+  return calendarMonthsLeft(dateStr, today)
 }
 
 export function recurrenceMonths(
@@ -71,15 +76,77 @@ export function addMonthsToDateString(dateStr: string, months: number): string {
   return toLocalDateString(date)
 }
 
-export function monthlySavingTarget(
-  commitment: Pick<RecurringCommitment, "target_amount" | "saved_amount" | "next_due_date">,
+function contributionPeriodDays(frequency: RecurringContributionFrequency): number {
+  switch (frequency) {
+    case "weekly":
+      return 7
+    case "biweekly":
+      return 14
+    case "monthly":
+    default:
+      return 30
+  }
+}
+
+export function contributionPeriodsLeft(
+  dateStr: string,
+  contributionFrequency: RecurringContributionFrequency = "monthly",
   today: string = todayString()
 ): number {
-  const target = Number(commitment.target_amount)
-  const saved = Number(commitment.saved_amount)
-  const remaining = Math.max(0, target - saved)
+  if (contributionFrequency === "monthly") {
+    return calendarMonthsLeft(dateStr, today)
+  }
+  const days = Math.max(1, daysUntil(dateStr, today))
+  return Math.max(1, Math.ceil(days / contributionPeriodDays(contributionFrequency)))
+}
+
+function periodsPerMonth(frequency: RecurringContributionFrequency): number {
+  switch (frequency) {
+    case "weekly":
+      return 52 / 12
+    case "biweekly":
+      return 26 / 12
+    case "monthly":
+    default:
+      return 1
+  }
+}
+
+export function contributionPerPeriod(
+  commitment: Pick<
+    RecurringCommitment,
+    "target_amount" | "saved_amount" | "next_due_date" | "contribution_frequency"
+  >,
+  today: string = todayString()
+): number {
+  const remaining = Math.max(0, Number(commitment.target_amount) - Number(commitment.saved_amount))
   if (remaining <= 0) return 0
-  return remaining / monthsLeft(commitment.next_due_date, today)
+  const freq = commitment.contribution_frequency ?? "monthly"
+  return remaining / contributionPeriodsLeft(commitment.next_due_date, freq, today)
+}
+
+export function monthlyProvision(
+  commitment: Pick<
+    RecurringCommitment,
+    "target_amount" | "saved_amount" | "next_due_date" | "contribution_frequency"
+  >,
+  today: string = todayString()
+): number {
+  const remaining = Math.max(0, Number(commitment.target_amount) - Number(commitment.saved_amount))
+  if (remaining <= 0) return 0
+  const freq = commitment.contribution_frequency ?? "monthly"
+  const perPeriod = contributionPerPeriod(commitment, today)
+  return Math.min(remaining, perPeriod * periodsPerMonth(freq))
+}
+
+export function monthlySavingTarget(
+  commitment: Pick<
+    RecurringCommitment,
+    "target_amount" | "saved_amount" | "next_due_date" | "contribution_frequency"
+  >,
+  today: string = todayString()
+): number {
+  return monthlyProvision(commitment, today)
 }
 
 export function cycleProgress(

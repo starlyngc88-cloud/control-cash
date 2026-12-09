@@ -186,13 +186,6 @@ export interface Task {
   version: number
 }
 
-export type RecurringCommitmentCategory =
-  | "seguros"
-  | "mantenimiento"
-  | "impuestos"
-  | "suscripciones"
-  | "otros"
-
 export type RecurringCommitmentFrequency =
   | "monthly"
   | "quarterly"
@@ -200,19 +193,29 @@ export type RecurringCommitmentFrequency =
   | "annual"
   | "custom"
 
+export type RecurringContributionFrequency = "monthly" | "biweekly" | "weekly"
+
 export type RecurringCommitmentStatus = "active" | "paid" | "paused"
+
+export interface RecurringCommitmentCategoryItem {
+  id: string
+  user_id: string
+  name: string
+  created_at: string
+}
 
 export interface RecurringCommitment {
   id: string
   user_id: string
   name: string
   description: string
-  category: RecurringCommitmentCategory
+  category: string
   target_amount: number
   saved_amount: number
   next_due_date: string
   frequency: RecurringCommitmentFrequency
   custom_months: number | null
+  contribution_frequency: RecurringContributionFrequency
   cycle_start_date: string
   status: RecurringCommitmentStatus
   last_paid_date: string | null

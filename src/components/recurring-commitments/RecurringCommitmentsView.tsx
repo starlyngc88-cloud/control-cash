@@ -38,22 +38,25 @@ import { useHeaderActions } from "@/components/HeaderActionsContext"
 import { useLanguage } from "@/i18n/useLanguage"
 import { friendlyError } from "@/lib/errors"
 import {
+  contributionPerPeriod,
+  contributionPeriodsLeft,
   cycleProgress,
   daysUntil,
   formatRecurringDate,
   getRecurringSemaforoColor,
-  monthlySavingTarget,
+  monthlyProvision,
   semaforoClasses,
 } from "@/lib/recurring"
 import {
   deleteRecurringCommitment,
+  getRecurringCommitmentCategories,
   getRecurringCommitments,
   setRecurringCommitmentStatus,
 } from "@/lib/recurring-db"
 import { cn, todayString } from "@/lib/utils"
 import type {
   RecurringCommitment,
-  RecurringCommitmentCategory,
+  RecurringCommitmentCategoryItem,
   RecurringCommitmentStatus,
 } from "@/types"
 import { RecurringCalendar } from "./RecurringCalendar"
@@ -61,12 +64,20 @@ import { RecurringCommitmentDialog } from "./RecurringCommitmentDialog"
 import { RecurringPaymentDialog } from "./RecurringPaymentDialog"
 import { RecurringSemaforo } from "./RecurringSemaforo"
 
-const CATEGORY_ICONS: Record<RecurringCommitmentCategory, ElementType> = {
+const DEFAULT_CATEGORY_ICON = MoreHorizontal
+const CATEGORY_ICONS: Record<string, ElementType> = {
   seguros: ShieldCheck,
   mantenimiento: Wrench,
   impuestos: Landmark,
   suscripciones: Repeat,
   otros: MoreHorizontal,
+}
+
+function normalizeCategoryKey(name: string) {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
 }
 
 type StatusFilter = "all" | RecurringCommitmentStatus
@@ -90,6 +101,7 @@ export function RecurringCommitmentsView() {
   const { setActions } = useHeaderActions()
 
   const [commitments, setCommitments] = useState<RecurringCommitment[]>([])
+  const [categories, setCategories] = useState<RecurringCommitmentCategoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
@@ -111,6 +123,12 @@ export function RecurringCommitmentsView() {
       setError("")
       const rows = await getRecurringCommitments()
       setCommitments(rows)
+      try {
+        const cats = await getRecurringCommitmentCategories()
+        setCategories(cats)
+      } catch {
+        setCategories([])
+      }
     } catch (err) {
       setError(friendlyError(err))
     } finally {
@@ -163,7 +181,7 @@ export function RecurringCommitmentsView() {
         0
       ),
       monthly: activeCommitments.reduce(
-        (sum, commitment) => sum + monthlySavingTarget(commitment, today),
+        (sum, commitment) => sum + monthlyProvision(commitment, today),
         0
       ),
       urgent: activeCommitments.filter(
@@ -306,7 +324,7 @@ export function RecurringCommitmentsView() {
           <div className="flex justify-between items-start">
             <div>
               <p className="text-[10px] font-medium text-slate-500 mb-0.5">
-                {dict.totalMonthly}
+                {dict.provisionThisMonth}
               </p>
               <h3 className="text-lg font-bold text-indigo-600 tabular-nums">
                 {fmt(totals.monthly)}
@@ -405,9 +423,22 @@ export function RecurringCommitmentsView() {
               {filtered.map((commitment) => {
                 const color = getRecurringSemaforoColor(commitment, today)
                 const classes = semaforoClasses(color)
-                const Icon = CATEGORY_ICONS[commitment.category]
+                const Icon =
+                  CATEGORY_ICONS[normalizeCategoryKey(commitment.category)] ??
+                  DEFAULT_CATEGORY_ICON
                 const progress = cycleProgress(commitment, today)
-                const monthly = monthlySavingTarget(commitment, today)
+                const perPeriod = contributionPerPeriod(commitment, today)
+                const periodsLeft = contributionPeriodsLeft(
+                  commitment.next_due_date,
+                  commitment.contribution_frequency ?? "monthly",
+                  today
+                )
+                const periodLabel =
+                  (commitment.contribution_frequency ?? "monthly") === "weekly"
+                    ? dict.contributionWeekly
+                    : (commitment.contribution_frequency ?? "monthly") === "biweekly"
+                      ? dict.contributionBiweekly
+                      : dict.monthlySaving
                 const days = daysUntil(commitment.next_due_date, today)
                 const saved = Number(commitment.saved_amount)
                 const target = Number(commitment.target_amount)
@@ -434,7 +465,7 @@ export function RecurringCommitmentsView() {
                             {commitment.name}
                           </p>
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                            {dict.categories[commitment.category]}
+                            {dict.categories[commitment.category as keyof typeof dict.categories] ?? commitment.category}
                           </span>
                           <span
                             className={cn(
@@ -454,11 +485,11 @@ export function RecurringCommitmentsView() {
                         </p>
 
                         <p className="text-[10px] text-slate-400">
-                          {dict.monthlySaving}:{" "}
+                          {periodLabel}:{" "}
                           <span className="font-semibold text-slate-600 tabular-nums">
-                            {fmt(monthly)}
+                            {fmt(perPeriod)}
                           </span>{" "}
-                          · {dict.monthsLeft}: {Math.max(1, Math.ceil(days / 30.44))}
+                          · {dict.periodsLeft}: {periodsLeft}
                         </p>
                       </div>
                     </div>

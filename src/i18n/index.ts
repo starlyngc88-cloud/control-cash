@@ -316,6 +316,25 @@ export interface Dictionary {
     totalTarget: string
     totalSaved: string
     totalMonthly: string
+    provisionThisMonth: string
+    provisionThisMonthCount: string
+    missingAmount: string
+    savedOf: string
+    moreActive: string
+    contributeThisMonth: string
+    othersTitle: string
+    othersSubtitle: string
+    contributionFrequency: string
+    contributionFrequencies: {
+      monthly: string
+      biweekly: string
+      weekly: string
+    }
+    addCategory: string
+    categoryNamePlaceholder: string
+    periodsLeft: string
+    contributionWeekly: string
+    contributionBiweekly: string
     urgent: string
     upcoming: string
     onTrack: string

@@ -4,12 +4,14 @@ import { supabase } from "@/lib/supabase"
 import { sanitizeInput } from "@/lib/sanitize"
 import { todayString } from "@/lib/utils"
 import {
+  recurringCommitmentCategorySchema,
   recurringCommitmentSchema,
   type RecurringCommitmentInput,
 } from "@/lib/validation"
 import { addMonthsToDateString, recurrenceMonths } from "@/lib/recurring"
 import type {
   RecurringCommitment,
+  RecurringCommitmentCategoryItem,
   RecurringCommitmentStatus,
 } from "@/types"
 
@@ -24,6 +26,7 @@ function buildPayload(input: RecurringCommitmentInput, cycleStartDate: string) {
       next_due_date: input.next_due_date,
       frequency: input.frequency,
       custom_months: input.frequency === "custom" ? input.custom_months ?? null : null,
+      contribution_frequency: input.contribution_frequency ?? "monthly",
       cycle_start_date: cycleStartDate,
       status: input.status ?? "active",
       last_paid_date: input.last_paid_date ?? null,
@@ -150,4 +153,45 @@ export async function markRecurringCommitmentPaid(
 
   if (error) throw error
   return data as RecurringCommitment
+}
+
+export async function getRecurringCommitmentCategories() {
+  const { data, error } = await supabase
+    .from("recurring_commitment_categories")
+    .select("*")
+    .order("name")
+
+  if (error) throw error
+  return data as RecurringCommitmentCategoryItem[]
+}
+
+export async function createRecurringCommitmentCategory(input: { name: string }) {
+  const parsed = recurringCommitmentCategorySchema.parse(sanitizeInput(input))
+  const { data, error } = await supabase
+    .from("recurring_commitment_categories")
+    .insert(parsed)
+    .select()
+    .single()
+
+  if (error) throw error
+  return data as RecurringCommitmentCategoryItem
+}
+
+export async function updateRecurringCommitmentCategory(id: string, input: { name: string }) {
+  const parsed = recurringCommitmentCategorySchema.parse(sanitizeInput(input))
+  const { error } = await supabase
+    .from("recurring_commitment_categories")
+    .update(parsed)
+    .eq("id", id)
+
+  if (error) throw error
+}
+
+export async function deleteRecurringCommitmentCategory(id: string) {
+  const { error } = await supabase
+    .from("recurring_commitment_categories")
+    .delete()
+    .eq("id", id)
+
+  if (error) throw error
 }

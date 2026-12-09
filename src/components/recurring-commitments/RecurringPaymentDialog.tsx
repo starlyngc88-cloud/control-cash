@@ -16,8 +16,8 @@ import { useLanguage } from "@/i18n/useLanguage"
 import { friendlyError } from "@/lib/errors"
 import {
   addMonthsToDateString,
+  contributionPerPeriod,
   formatRecurringDate,
-  monthsLeft,
   recurrenceMonths,
 } from "@/lib/recurring"
 import { markRecurringCommitmentPaid } from "@/lib/recurring-db"
@@ -57,8 +57,11 @@ export function RecurringPaymentDialog({
     if (!commitment) return null
     const months = recurrenceMonths(commitment.frequency, commitment.custom_months)
     const nextDueDate = addMonthsToDateString(commitment.next_due_date, months)
-    const monthly = Number(commitment.target_amount) / monthsLeft(nextDueDate, paidDate)
-    return { months, nextDueDate, monthly }
+    const perPeriod = contributionPerPeriod(
+      { ...commitment, saved_amount: 0, next_due_date: nextDueDate },
+      paidDate
+    )
+    return { months, nextDueDate, perPeriod }
   }, [commitment, paidDate])
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -134,7 +137,7 @@ export function RecurringPaymentDialog({
                 </p>
                 <p>
                   <span className="font-medium">{dict.monthlySaving}:</span>{" "}
-                  {fmt(preview.monthly)}
+                  {fmt(preview.perPeriod)}
                 </p>
               </div>
             ) : (
