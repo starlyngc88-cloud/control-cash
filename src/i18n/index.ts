@@ -123,6 +123,10 @@ export interface Dictionary {
     mesLabel: string
     rubrosLabel: string
     crearMes: string
+    recurringSuggestTitle: string
+    recurringSuggestHint: string
+    recurringSuggestEmpty: string
+    recurringSuggestSaved: string
     deleteTemplateConfirm: string
     deleteMonthConfirm: string
   }

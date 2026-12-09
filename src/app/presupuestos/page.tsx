@@ -24,14 +24,26 @@ import {
   createMonthlyBudget,
   deleteMonthlyBudget,
   buildCategoryTree,
+  addRecurringSuggestionsToMonth,
 } from "@/lib/db"
 import { supabase } from "@/lib/supabase"
+import { getRecurringCommitments } from "@/lib/recurring-db"
+import { monthlyProvision } from "@/lib/recurring"
 import type { BudgetTemplate, BudgetCategory, MonthlyBudget, Expense } from "@/types"
 import { Plus, Trash2, Pencil, Calendar, ChevronRight, ChevronDown, ChevronLeft, FolderDown } from "lucide-react"
 import { useLanguage } from "@/i18n/useLanguage"
 import { friendlyError } from "@/lib/errors"
 import { useHeaderActions } from "@/components/HeaderActionsContext"
 import { useCashflowFilter } from "@/components/contexts/CashflowFilterContext"
+
+interface RecurringSuggestion {
+  id: string
+  name: string
+  category: string
+  provision: number
+  saved: number
+  target: number
+}
 
 export default function PresupuestosPage() {
   const [template, setTemplate] = useState<BudgetTemplate | null>(null)
@@ -50,6 +62,9 @@ export default function PresupuestosPage() {
 
   const [openMonth, setOpenMonth] = useState(false)
   const [selectedMonth, setSelectedMonth] = useState("")
+  const [recurringSuggestions, setRecurringSuggestions] = useState<RecurringSuggestion[]>([])
+  const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<Set<string>>(new Set())
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false)
 
   const [openCatEdit, setOpenCatEdit] = useState(false)
   const [editingCat, setEditingCat] = useState<BudgetCategory | null>(null)
@@ -193,6 +208,49 @@ export default function PresupuestosPage() {
 
   useEffect(() => { if (template) load() }, [template, load])
 
+  useEffect(() => {
+    if (!openMonth || !selectedMonth) return
+    let cancelled = false
+    void (async () => {
+      setLoadingSuggestions(true)
+      try {
+        const refDate = `${selectedMonth}-01`
+        const commitments = await getRecurringCommitments()
+        const suggestions: RecurringSuggestion[] = commitments
+          .filter(c => c.status === "active")
+          .map(c => ({ c, provision: monthlyProvision(c, refDate) }))
+          .filter(({ c, provision }) => provision > 0 && Number(c.target_amount) - Number(c.saved_amount) > 0)
+          .map(({ c, provision }) => ({
+            id: c.id,
+            name: c.name,
+            category: c.category,
+            provision: Math.round(provision * 100) / 100,
+            saved: Number(c.saved_amount),
+            target: Number(c.target_amount),
+          }))
+        if (cancelled) return
+        setRecurringSuggestions(suggestions)
+        setSelectedSuggestionIds(new Set(suggestions.map(s => s.id)))
+      } catch {
+        if (cancelled) return
+        setRecurringSuggestions([])
+        setSelectedSuggestionIds(new Set())
+      } finally {
+        if (!cancelled) setLoadingSuggestions(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [openMonth, selectedMonth])
+
+  const toggleSuggestion = (id: string) => {
+    setSelectedSuggestionIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   const handleAddCategory = async (name: string, budgeted: string, parentId: string | null) => {
     if (!template || !name.trim() || !budgeted) return
     setSubmitting(true)
@@ -299,7 +357,18 @@ export default function PresupuestosPage() {
     setSubmitting(true)
     try {
       const firstDay = selectedMonth + "-01"
-      await createMonthlyBudget({ template_id: template.id, month: firstDay })
+      const mb = await createMonthlyBudget({ template_id: template.id, month: firstDay })
+      const selected = recurringSuggestions.filter(s => selectedSuggestionIds.has(s.id))
+      if (selected.length > 0) {
+        try {
+          await addRecurringSuggestionsToMonth(
+            mb.id,
+            selected.map(s => ({ name: s.name, amount: s.provision }))
+          )
+        } catch (suggestionErr) {
+          setError(friendlyError(suggestionErr))
+        }
+      }
       setOpenMonth(false)
       setSelectedMonth("")
       load()
@@ -334,6 +403,9 @@ export default function PresupuestosPage() {
 
   const allCats = categories
   const parents = buildCategoryTree(allCats)
+
+  const selectedSuggestions = recurringSuggestions.filter(s => selectedSuggestionIds.has(s.id))
+  const selectedSuggestionsTotal = selectedSuggestions.reduce((sum, s) => sum + s.provision, 0)
 
   const filteredMonths = monthlyBudgets.filter((mb) => {
     const mbYear = parseInt(mb.month.slice(0, 4), 10)
@@ -572,43 +644,115 @@ export default function PresupuestosPage() {
       </Dialog>
 
       <Dialog open={openMonth} onOpenChange={setOpenMonth}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base">{p.newMonthTitle}</DialogTitle>
-            <p className="text-xs text-slate-500 mt-1">Seleccioná el mes y año que querés abrir.</p>
-          </DialogHeader>
-          <form onSubmit={handleCreateMonth} className="space-y-5">
-            <div className="bg-slate-50 rounded-lg p-4 space-y-4">
-              <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
-              {allCats.length > 0 && (
-                <div className="max-h-48 overflow-y-auto space-y-px text-xs">
-                  <p className="text-[10px] text-slate-500 sticky top-0 bg-slate-50 pb-0.5 font-semibold uppercase tracking-wider">{p.rubrosLabel}</p>
-                  {allCats.filter(c => !c.parent_id).map((cat) => {
-                    const children = allCats.filter(c => c.parent_id === cat.id)
-                    const parentTotal = children.length > 0 ? children.reduce((s, c) => s + c.budgeted, 0) : cat.budgeted
-                    return (
-                      <div key={cat.id}>
-                        <div className="flex justify-between text-[11px] px-2 py-1 rounded bg-white border border-slate-100 font-medium text-slate-700">
-                          <span className="truncate mr-2">{cat.name}</span>
-                          <span className="tabular-nums shrink-0">{fmt(parentTotal)}</span>
-                        </div>
-                        {children.map((child) => (
-                          <div key={child.id} className="flex justify-between text-[11px] pl-4 pr-2 py-0.5 text-slate-500">
-                            <span className="truncate mr-2">└ {child.name}</span>
-                            <span className="tabular-nums shrink-0">{fmt(child.budgeted)}</span>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] gap-0 overflow-hidden p-0 flex flex-col">
+          <DialogHeader className="border-b border-slate-100 px-4 py-3 pr-12">
+              <DialogTitle className="text-base">{p.newMonthTitle}</DialogTitle>
+              <p className="text-xs text-slate-500">Elegí el mes que querés abrir y revisá lo que se va a agregar.</p>
+            </DialogHeader>
+            <form onSubmit={handleCreateMonth} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4">
+                <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5">
+                    <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Mes a abrir</h3>
+                    {selectedMonth ? (
+                      <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-indigo-700">
+                        {formatMonth(selectedMonth + "-01")}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[11px] text-slate-400">Elegí un mes</span>
+                    )}
+                  </div>
+                  <div className="p-3">
+                    <MonthPicker value={selectedMonth} onChange={setSelectedMonth} />
+                  </div>
+                </section>
+
+                {allCats.length > 0 && (
+                  <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{p.rubrosLabel}</h3>
+                      <span className="shrink-0 text-[11px] text-slate-400">Se copian al mes</span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {allCats.filter(c => !c.parent_id).map((cat) => {
+                        const children = allCats.filter(c => c.parent_id === cat.id)
+                        const parentTotal = children.length > 0 ? children.reduce((s, c) => s + c.budgeted, 0) : cat.budgeted
+                        return (
+                          <div key={cat.id} className="px-4 py-2">
+                            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-700">
+                              <span className="truncate">{cat.name}</span>
+                              <span className="shrink-0 tabular-nums">{fmt(parentTotal)}</span>
+                            </div>
+                            {children.map((child) => (
+                              <div key={child.id} className="mt-1 flex items-center justify-between gap-2 pl-3 text-[11px] text-slate-500">
+                                <span className="truncate">└ {child.name}</span>
+                                <span className="shrink-0 tabular-nums">{fmt(child.budgeted)}</span>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        )
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {selectedMonth && (
+                  <section className="overflow-hidden rounded-xl border border-amber-200 bg-amber-50">
+                    <div className="flex items-start justify-between gap-2 border-b border-amber-200/70 bg-amber-100/40 px-4 py-2.5">
+                      <div className="min-w-0">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">{p.recurringSuggestTitle}</h3>
+                        <p className="text-[11px] text-amber-700/80">{p.recurringSuggestHint}</p>
                       </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2">
-              <DialogClose render={<Button variant="outline" type="button">Cancelar</Button>} />
-              <Button type="submit" size="sm" disabled={submitting}>{submitting ? "Creando..." : p.crearMes}</Button>
-            </div>
-          </form>
+                      {selectedSuggestions.length > 0 && (
+                        <span className="shrink-0 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+                          {fmt(selectedSuggestionsTotal)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2">
+                      {loadingSuggestions ? (
+                        <p className="px-2 py-1.5 text-[11px] text-slate-500">{t.common.loading}</p>
+                      ) : recurringSuggestions.length === 0 ? (
+                        <p className="px-2 py-1.5 text-[11px] text-slate-500">{p.recurringSuggestEmpty}</p>
+                      ) : (
+                        <div className="space-y-1">
+                          {recurringSuggestions.map(s => {
+                            const checked = selectedSuggestionIds.has(s.id)
+                            return (
+                              <label
+                                key={s.id}
+                                className={`flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors ${checked ? "border-amber-300 bg-white" : "border-transparent bg-white/50 hover:bg-white/80"}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSuggestion(s.id)}
+                                  className="mt-0.5 size-3.5 accent-amber-600"
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-700">
+                                    <span className="truncate">{s.name}</span>
+                                    <span className="shrink-0 tabular-nums">{fmt(s.provision)}</span>
+                                  </span>
+                                  <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+                                    {p.recurringSuggestSaved.replace("{saved}", fmt(s.saved)).replace("{target}", fmt(s.target))}
+                                  </span>
+                                </span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-3">
+                <DialogClose render={<Button variant="outline" type="button">Cancelar</Button>} />
+                <Button type="submit" size="sm" disabled={submitting}>{submitting ? "Creando..." : p.crearMes}</Button>
+              </div>
+            </form>
         </DialogContent>
       </Dialog>
 

@@ -672,6 +672,62 @@ export async function createMonthlyBudget(input: { template_id: string; month: s
   return mb
 }
 
+export const RECURRING_MONTH_CATEGORY_NAME = "Compromisos recurrentes"
+
+export async function addRecurringSuggestionsToMonth(
+  monthlyBudgetId: string,
+  items: { name: string; amount: number }[]
+) {
+  const valid = items.filter(i => i.name.trim() && i.amount > 0)
+  if (valid.length === 0) return
+
+  const { data, error } = await supabase
+    .from("budget_categories")
+    .select("id, name, parent_id")
+    .eq("monthly_budget_id", monthlyBudgetId)
+  if (error) throw error
+  const rows = (data ?? []) as { id: string; name: string; parent_id: string | null }[]
+  const norm = (s: string) => s.trim().toLowerCase()
+
+  const existingParent = rows.find(
+    r => !r.parent_id && norm(r.name) === norm(RECURRING_MONTH_CATEGORY_NAME)
+  )
+  let parentId = existingParent?.id ?? null
+  if (!parentId) {
+    const created = await createBudgetCategory({
+      monthly_budget_id: monthlyBudgetId,
+      name: RECURRING_MONTH_CATEGORY_NAME,
+      budgeted: 0,
+      parent_id: null,
+    })
+    parentId = created.id
+    rows.push({ id: created.id, name: created.name, parent_id: null })
+  }
+
+  const merged = new Map<string, { name: string; amount: number }>()
+  for (const item of valid) {
+    const key = norm(item.name)
+    const prev = merged.get(key)
+    const amount = Math.round(item.amount * 100) / 100
+    if (prev) prev.amount = Math.round((prev.amount + amount) * 100) / 100
+    else merged.set(key, { name: item.name.trim(), amount })
+  }
+
+  const existingChildren = new Set(
+    rows.filter(r => r.parent_id === parentId).map(r => norm(r.name))
+  )
+  for (const { name, amount } of merged.values()) {
+    if (existingChildren.has(norm(name))) continue
+    await createBudgetCategory({
+      monthly_budget_id: monthlyBudgetId,
+      name,
+      budgeted: amount,
+      parent_id: parentId,
+    })
+    existingChildren.add(norm(name))
+  }
+}
+
 export async function deleteMonthlyBudget(id: string) {
   const { data: cats } = await supabase.from("budget_categories").select("id").eq("monthly_budget_id", id)
   const catIds = (cats ?? []).map(c => c.id)
