@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/layout/sidebar"
 import { Header } from "@/components/layout/header"
 import { LanguageProvider } from "@/i18n/useLanguage"
 import { AuthProvider } from "@/components/auth/AuthProvider"
+import { PasswordChangeGate } from "@/components/auth/PasswordChangeGate"
 import { MonthFilterProvider } from "@/components/MonthFilterContext"
 import { HeaderActionsProvider } from "@/components/HeaderActionsContext"
 import { CashflowFilterProvider } from "@/components/contexts/CashflowFilterContext"
@@ -37,6 +38,7 @@ export default function RootLayout({
     <html lang="es" className={`${geistSans.variable} ${geistMono.variable}`}>
       <body className="bg-[#f8fafc] font-sans text-slate-800 h-screen flex overflow-hidden">
         <AuthProvider>
+          <PasswordChangeGate>
           <TasksProvider>
             <LanguageProvider>
               <MonthFilterProvider>
@@ -54,6 +56,7 @@ export default function RootLayout({
               </MonthFilterProvider>
             </LanguageProvider>
           </TasksProvider>
+          </PasswordChangeGate>
         </AuthProvider>
       </body>
     </html>

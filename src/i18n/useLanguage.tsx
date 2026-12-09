@@ -3,27 +3,20 @@
 import { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react"
 import type { Dictionary, Language, Currency } from "./index"
 import { registerLanguage, getDictionary, CURRENCY_CONFIG } from "./index"
+import { useAuth } from "@/components/auth/AuthProvider"
+import { supabase } from "@/lib/supabase"
 import standard from "./standard"
 import kellycaribe from "./kellycaribe"
 
 registerLanguage("standard", standard)
 registerLanguage("kellycaribe", kellycaribe)
 
-const STORAGE_KEY = "kellycash-language"
-const CURRENCY_KEY = "kellycash-currency"
-
-function getInitialLanguage(): Language {
-  if (typeof window === "undefined") return "standard"
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored === "standard" || stored === "kellycaribe") return stored
-  return "standard"
+function asLanguage(value: string | null | undefined): Language {
+  return value === "kellycaribe" ? "kellycaribe" : "standard"
 }
 
-function getInitialCurrency(): Currency {
-  if (typeof window === "undefined") return "COP"
-  const stored = localStorage.getItem(CURRENCY_KEY)
-  if (stored === "COP" || stored === "EUR") return stored
-  return "COP"
+function asCurrency(value: string | null | undefined): Currency {
+  return value === "EUR" ? "EUR" : "COP"
 }
 
 type LanguageContextValue = {
@@ -38,34 +31,49 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null)
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>("standard")
-  const [t, setT] = useState<Dictionary>(() => getDictionary("standard"))
-  const [currency, setCurrencyState] = useState<Currency>("COP")
+  const { activeWorkspace, activeWorkspaceId, refreshWorkspace } = useAuth()
+  const [language, setLanguageState] = useState<Language>(() => asLanguage(activeWorkspace?.language))
+  const [currency, setCurrencyState] = useState<Currency>(() => asCurrency(activeWorkspace?.currency))
 
   useEffect(() => {
-    const lang = getInitialLanguage()
-    const cur = getInitialCurrency()
+    const lang = asLanguage(activeWorkspace?.language)
+    const cur = asCurrency(activeWorkspace?.currency)
     queueMicrotask(() => {
       setLanguageState(lang)
       setCurrencyState(cur)
-      if (lang !== "standard") setT(getDictionary(lang))
     })
-  }, [])
+  }, [activeWorkspaceId, activeWorkspace])
 
-  const setLanguage = useCallback((lang: Language) => {
-    setLanguageState(lang)
-    setT(getDictionary(lang))
-    if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY, lang)
-    }
-  }, [])
+  const persist = useCallback(
+    async (nextCurrency: Currency, nextLanguage: Language) => {
+      if (!activeWorkspace) return
+      const { error } = await supabase.rpc("update_workspace_settings", {
+        p_workspace_id: activeWorkspace.id,
+        p_currency: nextCurrency,
+        p_language: nextLanguage,
+      })
+      if (!error) await refreshWorkspace()
+    },
+    [activeWorkspace, refreshWorkspace],
+  )
 
-  const setCurrency = useCallback((c: Currency) => {
-    setCurrencyState(c)
-    if (typeof window !== "undefined") {
-      localStorage.setItem(CURRENCY_KEY, c)
-    }
-  }, [])
+  const setLanguage = useCallback(
+    (lang: Language) => {
+      setLanguageState(lang)
+      void persist(currency, lang)
+    },
+    [currency, persist],
+  )
+
+  const setCurrency = useCallback(
+    (c: Currency) => {
+      setCurrencyState(c)
+      void persist(c, language)
+    },
+    [language, persist],
+  )
+
+  const t = useMemo(() => getDictionary(language), [language])
 
   const fmt = useMemo(() => {
     return (n: number) => {

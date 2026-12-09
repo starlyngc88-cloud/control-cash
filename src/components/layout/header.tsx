@@ -19,6 +19,7 @@ const pageTitleMap: Record<string, PageKey> = {
   "/gastos-futuros": "gastosFuturos",
   "/personalizacion": "personalizacion",
   "/personas": "personas",
+  "/familias": "personalizacion",
   "/guia": "guia",
 }
 

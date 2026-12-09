@@ -8,11 +8,13 @@ import { cn } from "@/lib/utils"
 import {
   PanelLeftClose, PanelLeft, LogOut, ChevronDown,
   LayoutDashboard, TrendingDown, TrendingUp, Calendar, Handshake,
-  PiggyBank, Settings, BookOpen, Users, ListTodo
+  PiggyBank, Settings, BookOpen, Users, ListTodo,
+  Building2
 } from "lucide-react"
 import { useLanguage } from "@/i18n/useLanguage"
 import { useAuth } from "@/components/auth/AuthProvider"
 import { useTasks } from "@/components/tasks/TasksProvider"
+import { WorkspaceSelector } from "@/components/layout/WorkspaceSelector"
 
 const iconMap: Record<string, { icon: React.ElementType; color: string }> = {
   dashboard: { icon: LayoutDashboard, color: "text-indigo-400" },
@@ -39,7 +41,7 @@ const links = [
 export function Sidebar() {
   const pathname = usePathname()
   const { t } = useLanguage()
-  const { signOut, user } = useAuth()
+  const { signOut, user, isRoot, workspaces } = useAuth()
   const { pendingCount } = useTasks()
   const nav = t.nav
   const [collapsed, setCollapsed] = useState(false)
@@ -79,7 +81,16 @@ export function Sidebar() {
             )
           })}
         </nav>
-        <div className="mt-auto mb-4">
+        <div className="mt-auto mb-4 flex flex-col items-center gap-2">
+          {workspaces.length > 0 && (
+            <button
+              onClick={() => setCollapsed(false)}
+              title="Espacio de trabajo"
+              className="p-2 rounded-lg text-indigo-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <Building2 className="size-5" />
+            </button>
+          )}
           <button onClick={signOut} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors" title="Cerrar sesión">
             <LogOut className="size-5" />
           </button>
@@ -146,7 +157,7 @@ export function Sidebar() {
             onClick={() => setExpanded(!expanded)}
             className={cn(
               "flex w-full items-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200",
-              expanded || pathname === "/personalizacion" || pathname === "/personas"
+              expanded || pathname === "/personalizacion" || pathname === "/personas" || pathname === "/familias"
                 ? "bg-indigo-500/10 text-white"
                 : "text-slate-400 hover:bg-slate-800 hover:text-white"
             )}
@@ -181,6 +192,20 @@ export function Sidebar() {
                 <Users className="size-3.5 shrink-0 mr-2 text-slate-400" />
                 <span>{nav.personas}</span>
               </Link>
+              {isRoot && (
+                <Link
+                  href="/familias"
+                  className={cn(
+                    "flex items-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200",
+                    pathname === "/familias"
+                      ? "bg-indigo-500/10 text-white"
+                      : "text-slate-400 hover:bg-slate-800 hover:text-white"
+                  )}
+                >
+                  <Building2 className="size-3.5 shrink-0 mr-2 text-slate-400" />
+                  <span>Familias</span>
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -217,6 +242,10 @@ export function Sidebar() {
             <p className="text-[11px] font-medium text-white truncate">{userName}</p>
             <p className="text-[9px] text-slate-400 truncate">{user?.email ?? ""}</p>
           </div>
+        </div>
+
+        <div className="pt-1.5">
+          <WorkspaceSelector />
         </div>
       </div>
     </aside>

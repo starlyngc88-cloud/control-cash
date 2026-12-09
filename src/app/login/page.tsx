@@ -10,13 +10,10 @@ import { useAuth } from "@/components/auth/AuthProvider"
 import { friendlyError } from "@/lib/errors"
 
 export default function LoginPage() {
-  const { signIn, signUp } = useAuth()
-  const [mode, setMode] = useState<"login" | "register">("login")
+  const { signIn } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
   const [error, setError] = useState("")
-  const [successMsg, setSuccessMsg] = useState("")
   const [busy, setBusy] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -28,11 +25,6 @@ export default function LoginPage() {
       return
     }
 
-    if (mode === "register" && password !== confirmPassword) {
-      setError("⚠️ Las contraseñas no coinciden.")
-      return
-    }
-
     if (password.length < 6) {
       setError("⚠️ La contraseña debe tener al menos 6 caracteres.")
       return
@@ -41,10 +33,7 @@ export default function LoginPage() {
     setBusy(true)
 
     try {
-      const err = mode === "login"
-        ? await signIn(email.trim(), password)
-        : await signUp(email.trim(), password)
-
+      const err = await signIn(email.trim(), password)
       setBusy(false)
 
       if (err) {
@@ -57,21 +46,7 @@ export default function LoginPage() {
       return
     }
 
-    if (mode === "register") {
-      setMode("login")
-      setPassword("")
-      setError("")
-      setSuccessMsg("✅ Cuenta creada. Ahora inicia sesión.")
-      return
-    }
-
     window.location.href = "/"
-  }
-
-  const toggleMode = () => {
-    setMode(mode === "login" ? "register" : "login")
-    setError("")
-    setSuccessMsg("")
   }
 
   return (
@@ -115,14 +90,8 @@ export default function LoginPage() {
           {/* Card - matches dashboard card style from design reference */}
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-8">
             <div className="text-center space-y-1 mb-8">
-              <h2 className="text-xl font-semibold text-slate-800">
-                {mode === "login" ? "Bienvenido de vuelta" : "Crear cuenta"}
-              </h2>
-              <p className="text-sm text-slate-500">
-                {mode === "login"
-                  ? "Entrar para revisar como esta la platica"
-                  : "Regístrate para empezar a controlar tus finanzas."}
-              </p>
+              <h2 className="text-xl font-semibold text-slate-800">Bienvenido de vuelta</h2>
+              <p className="text-sm text-slate-500">Entrar para revisar como esta la platica</p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
@@ -158,38 +127,12 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    autoComplete="current-password"
                     className="pl-10 h-10 bg-slate-50 border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all rounded-lg"
                   />
                 </div>
               </div>
 
-              {mode === "register" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirmPassword" className="text-sm font-medium text-slate-700">
-                    Confirmar contraseña
-                  </Label>
-                  <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400 pointer-events-none" />
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      placeholder="••••••••"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      required
-                      autoComplete="new-password"
-                      className="pl-10 h-10 bg-slate-50 border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all rounded-lg"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {successMsg && (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                  {successMsg}
-                </div>
-              )}
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
@@ -202,21 +145,13 @@ export default function LoginPage() {
                 disabled={busy}
               >
                 {busy && <Loader2 className="size-4 mr-2 animate-spin" />}
-                {mode === "login" ? "So Va" : "Crear Cuenta"}
+                So Va
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
-              <button
-                type="button"
-                onClick={toggleMode}
-                className="text-sm text-slate-500 hover:text-indigo-600 font-medium transition-colors"
-              >
-                {mode === "login"
-                  ? "¿No tienes cuenta? Créala aquí"
-                  : "¿Ya tienes cuenta? Inicia sesión"}
-              </button>
-            </div>
+            <p className="mt-6 text-center text-xs text-slate-400">
+              Acceso solo para cuentas autorizadas.
+            </p>
           </div>
         </div>
       </div>

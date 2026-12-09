@@ -133,6 +133,40 @@ export interface UserRole {
   created_at: string
 }
 
+export type WorkspaceKind = "family" | "business" | "personal"
+
+export interface Workspace {
+  id: string
+  name: string
+  kind: WorkspaceKind
+  currency: "COP" | "EUR"
+  language: "standard" | "kellycaribe"
+  created_by: string | null
+  created_at: string
+}
+
+export type WorkspaceMemberRole = "owner" | "member"
+
+export interface WorkspaceMember {
+  id: string
+  workspace_id: string
+  user_id: string
+  email: string
+  role: WorkspaceMemberRole
+  status: "active" | "inactive"
+  is_default: boolean
+  created_at: string
+}
+
+export interface UserProfile {
+  user_id: string
+  email: string
+  is_root: boolean
+  must_change_password: boolean
+  active_workspace_id: string | null
+  created_at: string
+}
+
 export interface CommitmentPayment {
   id: string
   commitment_id: string

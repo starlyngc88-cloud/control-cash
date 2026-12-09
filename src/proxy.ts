@@ -8,6 +8,9 @@ export async function proxy(request: NextRequest) {
 
   if (publicPaths.includes(pathname)) return NextResponse.next()
 
+  // Las rutas de API validan su propia autenticación (token del usuario).
+  if (pathname.startsWith("/api/")) return NextResponse.next()
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

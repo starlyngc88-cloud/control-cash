@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react"
@@ -18,8 +17,6 @@ import {
   deleteTaskCategory as deleteTaskCategoryInDb,
   getTaskCategories,
   getTasks,
-  hasAnyTasks,
-  seedTasks,
   setTaskStatus as setTaskStatusInDb,
   updateTask as updateTaskInDb,
   updateTaskCategory as updateTaskCategoryInDb,
@@ -52,7 +49,6 @@ export function TasksProvider({ children }: { children: ReactNode }) {
   const [categories, setCategories] = useState<TaskCategory[]>([])
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState("")
-  const seedPromiseRef = useRef<Promise<void> | null>(null)
 
   useEffect(() => {
     if (authLoading) return
@@ -76,20 +72,10 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       setLoadError("")
 
       try {
-        const [initialRows, categoryRows] = await Promise.all([
+        const [rows, categoryRows] = await Promise.all([
           getTasks(),
           getTaskCategories(),
         ])
-        let rows = initialRows
-        if (rows.length === 0 && !(await hasAnyTasks())) {
-          if (!seedPromiseRef.current) {
-            seedPromiseRef.current = seedTasks().finally(() => {
-              seedPromiseRef.current = null
-            })
-          }
-          await seedPromiseRef.current
-          rows = await getTasks()
-        }
         if (!cancelled) {
           setTasks(rows)
           setCategories(categoryRows)
