@@ -8,6 +8,7 @@ export type DashboardTab = {
   value: string
   label: string
   icon: ElementType
+  badge?: number
 }
 
 type Props = {
@@ -38,6 +39,11 @@ export function DashboardTabs({ tabs, value, onChange }: Props) {
           >
             <Icon className="size-3.5" />
             {tab.label}
+            {tab.badge ? (
+              <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold tabular-nums">
+                {tab.badge}
+              </span>
+            ) : null}
           </button>
         )
       })}

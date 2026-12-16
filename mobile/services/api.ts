@@ -1,5 +1,18 @@
 import { assertSupabaseConfigured, supabase } from "@/lib/supabase"
 import type { Person, ExpenseCategory, IncomeCategory, DashboardData, YearlyMonth, BudgetTemplate, BudgetCategory, MonthlyBudget, FutureExpenseCategory, FutureExpense, Commitment, CommitmentPayment, AllowedUser, Expense, Income, Saving, SavingMovement, SavingCategory, CashflowGranularity, CashflowPoint, CategoryCashflowItem, ExpenseCategoryTab, SavingsDashboard, Task, TaskCategory, TaskStatus, TaskPriority } from "@/types/database"
+import { detectAntExpenses, type AntExpenseRecord } from "@/lib/ant-expenses"
+import {
+  buildBudgetVsReal,
+  buildDailySpend,
+  buildProjection,
+  computeKpis,
+  formatYmd,
+  monthRange,
+  previousRange,
+  type AnalysisDashboard,
+  type AnalysisExpenseRow,
+  type BudgetCategoryLike,
+} from "@/lib/analysis"
 
 const DEBUG_PREFIX = "[KellyCash][Mobile][Supabase]"
 const DEBUG_LOGS = typeof __DEV__ !== "undefined" ? __DEV__ : true
@@ -1055,9 +1068,28 @@ export type ChronicOverspendInsight = {
   categories: ChronicOverspendCategory[]
 }
 
-export type FinancialInsight = IncomeDropInsight | SavingsRateInsight | ChronicOverspendInsight
+export type AntExpensesInsight = {
+  type: "ant_expenses"
+  threshold: number
+  total: number
+  count: number
+  average: number
+  sharePercent: number
+  previousTotal: number | null
+  changePercent: number | null
+  groups: { label: string; count: number; total: number; average: number }[]
+  topLabel: string | null
+  topCount: number
+  topTotal: number
+}
 
-export async function getFinancialInsights(): Promise<FinancialInsight[]> {
+export type FinancialInsight =
+  | IncomeDropInsight
+  | SavingsRateInsight
+  | ChronicOverspendInsight
+  | AntExpensesInsight
+
+export async function getFinancialInsights(currency: string = "COP"): Promise<FinancialInsight[]> {
   assertSupabaseConfigured()
   const insights: FinancialInsight[] = []
   const now = new Date()
@@ -1193,7 +1225,181 @@ export async function getFinancialInsights(): Promise<FinancialInsight[]> {
     }
   }
 
+  const monthRange = (monthStr: string) => {
+    const [year, month] = monthStr.split("-").map(Number)
+    const lastDay = new Date(year, month, 0).getDate()
+    return {
+      start: `${monthStr}-01`,
+      end: `${monthStr}-${String(lastDay).padStart(2, "0")}`,
+    }
+  }
+  const currentRange = monthRange(currentMonthStr)
+  const prevRange = monthRange(prevMonthStr)
+
+  const { data: antRows } = await supabase
+    .from("expenses")
+    .select("amount, description, date, budget_category_id, expense_category_id, saving_id")
+    .gte("date", prevRange.start)
+    .lte("date", currentRange.end)
+
+  type AntRow = {
+    amount: number
+    description: string | null
+    date: string
+    budget_category_id: string | null
+    expense_category_id: string | null
+    saving_id: string | null
+  }
+  const rows = (antRows ?? []) as AntRow[]
+
+  if (rows.length > 0) {
+    const budgetCatIds = [...new Set(rows.map((row) => row.budget_category_id).filter(Boolean) as string[])]
+    const expenseCatIds = [...new Set(rows.map((row) => row.expense_category_id).filter(Boolean) as string[])]
+    const [budgetCats, expenseCats] = await Promise.all([
+      budgetCatIds.length > 0
+        ? supabase.from("budget_categories").select("id, name").in("id", budgetCatIds)
+        : Promise.resolve({ data: [] }),
+      expenseCatIds.length > 0
+        ? supabase.from("expense_categories").select("id, name").in("id", expenseCatIds)
+        : Promise.resolve({ data: [] }),
+    ])
+    const budgetCatNames = new Map(
+      ((budgetCats.data ?? []) as { id: string; name: string }[]).map((cat) => [cat.id, cat.name])
+    )
+    const expenseCatNames = new Map(
+      ((expenseCats.data ?? []) as { id: string; name: string }[]).map((cat) => [cat.id, cat.name])
+    )
+
+    const toRecord = (row: AntRow): AntExpenseRecord => ({
+      amount: Number(row.amount),
+      description: row.description,
+      date: row.date,
+      categoryName:
+        (row.budget_category_id ? budgetCatNames.get(row.budget_category_id) : null) ??
+        (row.expense_category_id ? expenseCatNames.get(row.expense_category_id) : null) ??
+        null,
+      savingId: row.saving_id,
+    })
+
+    const currentRecords = rows
+      .filter((row) => row.date >= currentRange.start && row.date <= currentRange.end)
+      .map(toRecord)
+    const previousRecords = rows
+      .filter((row) => row.date >= prevRange.start && row.date <= prevRange.end)
+      .map(toRecord)
+
+    const antResult = detectAntExpenses(currentRecords, previousRecords, {
+      budgetTotal: currentDash?.totalBudgeted ?? 0,
+      currency,
+    })
+
+    if (antResult) {
+      insights.push({ type: "ant_expenses", ...antResult })
+    }
+  }
+
   return insights
+}
+
+function sumAnalysisBudgetLeaves(categories: BudgetCategoryLike[]): number {
+  const parentIds = new Set(categories.filter((cat) => cat.parent_id).map((cat) => cat.parent_id as string))
+  return categories
+    .filter((cat) => !parentIds.has(cat.id))
+    .reduce((sum, cat) => sum + Number(cat.budgeted || 0), 0)
+}
+
+export async function getAnalysisDashboard(startDate: string, endDate: string): Promise<AnalysisDashboard> {
+  assertSupabaseConfigured()
+  const prev = previousRange(startDate, endDate)
+  const today = formatYmd(new Date())
+  const currentMonth = today.slice(0, 7)
+  const currentMonthRange = monthRange(currentMonth)
+  const budgetMonth = endDate.length >= 7 ? endDate.slice(0, 7) : currentMonth
+  const budgetRange = monthRange(budgetMonth)
+
+  const [curIncomeRes, curExpenseRes, prevIncomeRes, prevExpenseRes, budgetMbRes, projMbRes, projExpenseRes] =
+    await Promise.all([
+      supabase.from("income").select("amount").gte("date", startDate).lte("date", endDate),
+      supabase
+        .from("expenses")
+        .select("amount, date, saving_id, budget_category_id")
+        .gte("date", startDate)
+        .lte("date", endDate),
+      prev
+        ? supabase.from("income").select("amount").gte("date", prev.startDate).lte("date", prev.endDate)
+        : Promise.resolve({ data: [] }),
+      prev
+        ? supabase.from("expenses").select("amount, saving_id").gte("date", prev.startDate).lte("date", prev.endDate)
+        : Promise.resolve({ data: [] }),
+      supabase.from("monthly_budgets").select("id, template_id").eq("month", budgetRange.startDate).maybeSingle(),
+      supabase.from("monthly_budgets").select("id, template_id").eq("month", currentMonthRange.startDate).maybeSingle(),
+      supabase
+        .from("expenses")
+        .select("amount, saving_id")
+        .gte("date", currentMonthRange.startDate)
+        .lte("date", today),
+    ])
+
+  const currentIncome = ((curIncomeRes.data ?? []) as { amount: number }[]).reduce(
+    (sum, row) => sum + Number(row.amount || 0),
+    0
+  )
+  const currentExpenseRows = (curExpenseRes.data ?? []) as AnalysisExpenseRow[]
+  const currentExpense = currentExpenseRows
+    .filter((row) => !row.saving_id)
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0)
+
+  const previousIncome = prev
+    ? ((prevIncomeRes.data ?? []) as { amount: number }[]).reduce((sum, row) => sum + Number(row.amount || 0), 0)
+    : null
+  const previousExpense = prev
+    ? ((prevExpenseRes.data ?? []) as { amount: number; saving_id?: string | null }[])
+        .filter((row) => !row.saving_id)
+        .reduce((sum, row) => sum + Number(row.amount || 0), 0)
+    : null
+
+  const kpis = computeKpis(currentIncome, currentExpense, previousIncome, previousExpense)
+  const daily = buildDailySpend(startDate, endDate, currentExpenseRows)
+
+  let budgetVsReal: AnalysisDashboard["budgetVsReal"] = []
+  const budgetMb = budgetMbRes.data as { id: string; template_id: string } | null
+  if (budgetMb) {
+    const [cats, budgetExpensesRes] = await Promise.all([
+      getMonthlyBudgetCategories(budgetMb.id, budgetMb.template_id),
+      supabase
+        .from("expenses")
+        .select("amount, saving_id, budget_category_id")
+        .gte("date", budgetRange.startDate)
+        .lte("date", budgetRange.endDate),
+    ])
+    budgetVsReal = buildBudgetVsReal(
+      cats as unknown as BudgetCategoryLike[],
+      (budgetExpensesRes.data ?? []) as AnalysisExpenseRow[]
+    )
+  }
+
+  const projectionSpent = ((projExpenseRes.data ?? []) as { amount: number; saving_id?: string | null }[])
+    .filter((row) => !row.saving_id)
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0)
+  let projectionBudgeted = 0
+  const projMb = projMbRes.data as { id: string; template_id: string } | null
+  if (projMb) {
+    const cats = await getMonthlyBudgetCategories(projMb.id, projMb.template_id)
+    projectionBudgeted = sumAnalysisBudgetLeaves(cats as unknown as BudgetCategoryLike[])
+  }
+  const projection = buildProjection(today, projectionSpent, projectionBudgeted)
+
+  return {
+    kpis,
+    budgetVsReal,
+    budgetMonth,
+    dailySpend: daily.points,
+    dailyAverage: daily.dailyAverage,
+    maxDay: daily.maxDay,
+    weekendAverage: daily.weekendAverage,
+    weekdayAverage: daily.weekdayAverage,
+    projection,
+  }
 }
 
 export type TaskDraft = {

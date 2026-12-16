@@ -46,6 +46,57 @@ export interface Dictionary {
     gastosPorCategoria: string
     flujoCaja: string
     sinDatosPeriodo: string
+    antTitle: string
+    antSummaryPrefix: string
+    antIn: string
+    antPurchases: string
+    antAverageLabel: string
+    antMostFrequent: string
+    antTimes: string
+    antOfMonthlySpend: string
+    antVsPreviousMonth: string
+    antUp: string
+    antDown: string
+    antSame: string
+    antFirstTime: string
+    antViewDetail: string
+    antDetailTitle: string
+    antConcept: string
+    antCountLabel: string
+    antTotalLabel: string
+    antAverageShort: string
+    antThresholdLabel: string
+    antShareLabel: string
+    antClose: string
+    antEmpty: string
+    alertsViewAll: string
+    alertsAllOk: string
+    analysisKpisTitle: string
+    analysisSavings: string
+    analysisSavingsRate: string
+    analysisVsPrevious: string
+    analysisNoPrevious: string
+    budgetVsRealTitle: string
+    budgetVsRealMonth: string
+    budgetNoCategories: string
+    budgetOver: string
+    budgetRemaining: string
+    projectionTitle: string
+    projectionSubtitle: string
+    projectionProjected: string
+    projectionSpent: string
+    projectionBudgeted: string
+    projectionDailyAvg: string
+    projectionUnder: string
+    projectionOver: string
+    projectionNoBudget: string
+    projectionDays: string
+    dailySpendTitle: string
+    dailySpendAvg: string
+    dailySpendMax: string
+    dailySpendWeekend: string
+    dailySpendWeekday: string
+    dailyNoData: string
   }
   gastos: {
     title: string

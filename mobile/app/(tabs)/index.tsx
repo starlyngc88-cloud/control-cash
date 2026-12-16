@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react"
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, useWindowDimensions, TouchableOpacity } from "react-native"
+import { View, Text, ScrollView, RefreshControl, ActivityIndicator, useWindowDimensions, TouchableOpacity, Modal, Pressable } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { getDashboardData, getCashflowData, getCategoryCashflowData, getMonthlyBudgets, getFinancialInsights, autoGranularity, granularityLabel } from "@/services/api"
+import { getDashboardData, getCashflowData, getCategoryCashflowData, getMonthlyBudgets, getFinancialInsights, getAnalysisDashboard, autoGranularity, granularityLabel } from "@/services/api"
 import { formatCurrency } from "@/utils/format"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
@@ -19,10 +19,13 @@ import {
   CalendarDays,
   Bell,
   Activity,
+  Coffee,
   LineChart as LineChartIcon,
   type LucideIcon,
 } from "lucide-react-native"
-import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory } from "@/types/database"
+import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory, AntExpensesInsight } from "@/types/database"
+import type { AnalysisDashboard } from "@/lib/analysis"
+import AnalysisSections from "@/components/AnalysisSections"
 import LineChart from "@/components/LineChart"
 import DateFilter from "@/components/DateFilter"
 import CategoryFilter from "@/components/CategoryFilter"
@@ -102,12 +105,134 @@ function OverspendCarousel({ categories }: { categories: ChronicOverspendCategor
   )
 }
 
+function AntExpensesCard({ insight }: { insight: AntExpensesInsight }) {
+  const [open, setOpen] = useState(false)
+  const insets = useSafeAreaInsets()
+  const { dictionary } = useLanguage()
+  const d = dictionary.dashboard
+
+  const change = insight.changePercent
+  const trendText =
+    change === null
+      ? d.antFirstTime
+      : change > 0
+        ? `▲ ${d.antUp} ${change}% ${d.antVsPreviousMonth}`
+        : change < 0
+          ? `▼ ${d.antDown} ${Math.abs(change)}% ${d.antVsPreviousMonth}`
+          : d.antSame
+  const trendBg = change === null ? "#f8fafc" : change > 0 ? "#fff1f2" : change < 0 ? "#ecfdf5" : "#f8fafc"
+  const trendColor = change === null ? "#64748b" : change > 0 ? "#e11d48" : change < 0 ? "#059669" : "#64748b"
+
+  return (
+    <>
+      <InsightCard>
+        <View style={{ backgroundColor: "#fffbeb", borderRadius: 8, padding: 5 }}>
+          <Coffee size={14} color="#d97706" />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 10, fontWeight: "500", color: "#d97706" }}>{d.antTitle}</Text>
+          <Text style={{ fontSize: 11, fontWeight: "600", color: "#1e293b" }} numberOfLines={3}>
+            {d.antSummaryPrefix} {formatCurrency(insight.total)} {d.antIn} {insight.count} {d.antPurchases} (
+            {d.antAverageLabel} {formatCurrency(insight.average)})
+          </Text>
+          {insight.topLabel ? (
+            <Text style={{ fontSize: 10, color: "#64748b", marginTop: 2 }} numberOfLines={2}>
+              {d.antMostFrequent} <Text style={{ fontWeight: "600", color: "#334155" }}>{insight.topLabel}</Text> ({insight.topCount} {d.antTimes}, {formatCurrency(insight.topTotal)})
+            </Text>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 4 }}>
+            <View style={{ backgroundColor: trendBg, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 }}>
+              <Text style={{ fontSize: 9, fontWeight: "600", color: trendColor }}>{trendText}</Text>
+            </View>
+            <View style={{ backgroundColor: "#fffbeb", borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2 }}>
+              <Text style={{ fontSize: 9, fontWeight: "600", color: "#b45309" }}>
+                {insight.sharePercent}% {d.antOfMonthlySpend}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setOpen(true)} hitSlop={6}>
+              <Text style={{ fontSize: 9, fontWeight: "700", color: "#4f46e5" }}>{d.antViewDetail}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </InsightCard>
+
+      <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
+        <Pressable
+          onPress={() => setOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              backgroundColor: "white",
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: 20,
+              paddingBottom: insets.bottom + 20,
+              maxHeight: "80%",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+              <Text style={{ fontSize: 15, fontWeight: "700", color: "#1e293b", flex: 1 }}>{d.antDetailTitle}</Text>
+              <TouchableOpacity onPress={() => setOpen(false)} hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748b" }}>{d.antClose}</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ fontSize: 11, color: "#64748b", marginBottom: 10 }}>
+              {d.antSummaryPrefix} {formatCurrency(insight.total)} {d.antIn} {insight.count} {d.antPurchases}
+            </Text>
+
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+              <View style={{ backgroundColor: "#fffbeb", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+                <Text style={{ fontSize: 9, fontWeight: "600", color: "#b45309" }}>
+                  {d.antThresholdLabel}: {formatCurrency(insight.threshold)}
+                </Text>
+              </View>
+              <View style={{ backgroundColor: "#eef2ff", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+                <Text style={{ fontSize: 9, fontWeight: "600", color: "#4338ca" }}>
+                  {d.antShareLabel}: {insight.sharePercent}%
+                </Text>
+              </View>
+              <View style={{ backgroundColor: trendBg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 }}>
+                <Text style={{ fontSize: 9, fontWeight: "600", color: trendColor }}>{trendText}</Text>
+              </View>
+            </View>
+
+            {insight.groups.length === 0 ? (
+              <Text style={{ fontSize: 11, color: "#94a3b8" }}>{d.antEmpty}</Text>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View style={{ flexDirection: "row", paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "#e2e8f0" }}>
+                  <Text style={{ flex: 1, fontSize: 9, fontWeight: "700", color: "#94a3b8", textTransform: "uppercase" }}>{d.antConcept}</Text>
+                  <Text style={{ width: 42, textAlign: "right", fontSize: 9, fontWeight: "700", color: "#94a3b8", textTransform: "uppercase" }}>{d.antCountLabel}</Text>
+                  <Text style={{ width: 86, textAlign: "right", fontSize: 9, fontWeight: "700", color: "#94a3b8", textTransform: "uppercase" }}>{d.antTotalLabel}</Text>
+                  <Text style={{ width: 82, textAlign: "right", fontSize: 9, fontWeight: "700", color: "#94a3b8", textTransform: "uppercase" }}>{d.antAverageShort}</Text>
+                </View>
+                {insight.groups.map((group) => (
+                  <View key={group.label} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#f1f5f9" }}>
+                    <Text style={{ flex: 1, fontSize: 11, fontWeight: "500", color: "#334155", paddingRight: 6 }} numberOfLines={2}>
+                      {group.label}
+                    </Text>
+                    <Text style={{ width: 42, textAlign: "right", fontSize: 10, color: "#64748b" }}>{group.count}</Text>
+                    <Text style={{ width: 86, textAlign: "right", fontSize: 10, fontWeight: "600", color: "#0f172a" }}>{formatCurrency(group.total)}</Text>
+                    <Text style={{ width: 82, textAlign: "right", fontSize: 10, color: "#64748b" }}>{formatCurrency(group.average)}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  )
+}
+
 export default function DashboardScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { width: screenWidth } = useWindowDimensions()
   const { months, setMonths } = useMonthFilter()
-  const { dictionary } = useLanguage()
+  const { dictionary, currency } = useLanguage()
   const d = dictionary.dashboard
   const [data, setData] = useState<DashboardData | null>(null)
   const [cashflowData, setCashflowData] = useState<CashflowPoint[]>([])
@@ -119,7 +244,9 @@ export default function DashboardScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [insights, setInsights] = useState<FinancialInsight[]>([])
-  const [activeTab, setActiveTab] = useState<"calendar" | "alerts" | "analysis" | "activity">("calendar")
+  const [analysis, setAnalysis] = useState<AnalysisDashboard | null>(null)
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<"calendar" | "analysis" | "activity">("calendar")
   const navNonceRef = useRef(0)
 
   const contentWidth = screenWidth - 32
@@ -139,18 +266,20 @@ export default function DashboardScreen() {
   const load = useCallback(async () => {
     try {
       setLoadError(null)
-      const [dashboard, budgets, cashflow, category, insightsData] = await Promise.all([
+      const [dashboard, budgets, cashflow, category, insightsData, analysisData] = await Promise.all([
         getDashboardData(months),
         getMonthlyBudgets(),
         range.startDate ? getCashflowData(range.startDate, range.endDate, granularity) : Promise.resolve([] as CashflowPoint[]),
         range.startDate ? getCategoryCashflowData(range.startDate, range.endDate, granularity) : Promise.resolve({ labels: [], items: [] }),
-        getFinancialInsights(),
+        getFinancialInsights(currency),
+        range.startDate ? getAnalysisDashboard(range.startDate, range.endDate) : Promise.resolve(null),
       ])
       setData(dashboard)
       setCashflowData(cashflow)
       setCategoryItems(category.items)
       setCategoryLabels(category.labels)
       setInsights(insightsData)
+      setAnalysis(analysisData)
       if (months.length === 1) {
         const firstDay = months[0] + "-01"
         const mb = budgets.find((b) => b.month === firstDay)
@@ -165,7 +294,7 @@ export default function DashboardScreen() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [months, range, granularity])
+  }, [months, range, granularity, currency])
 
   useEffect(() => {
     void (async () => { await load() })()
@@ -283,11 +412,10 @@ export default function DashboardScreen() {
     ...(data?.recentExpenses?.map((e) => ({ ...e, persona: e.people?.name ?? null, tipo: "gasto" as const })) ?? []),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-  const dashboardTabs = [
-    { key: "calendar" as const, label: d.tabCalendar, icon: CalendarDays },
-    { key: "alerts" as const, label: d.tabAlerts, icon: Bell },
-    { key: "analysis" as const, label: d.tabAnalysis, icon: LineChartIcon },
-    { key: "activity" as const, label: d.tabActivity, icon: Activity },
+  const dashboardTabs: { key: "calendar" | "analysis" | "activity"; label: string; icon: LucideIcon; badge?: number }[] = [
+    { key: "calendar", label: d.tabCalendar, icon: CalendarDays },
+    { key: "analysis", label: d.tabAnalysis, icon: LineChartIcon, badge: insights.length },
+    { key: "activity", label: d.tabActivity, icon: Activity },
   ]
 
   const renderInsight = (insight: FinancialInsight, index: number) => {
@@ -326,6 +454,9 @@ export default function DashboardScreen() {
           </View>
         </InsightCard>
       )
+    }
+    if (insight.type === "ant_expenses") {
+      return <AntExpensesCard key={`insight-${index}`} insight={insight} />
     }
     return <OverspendCarousel key={`insight-${index}`} categories={insight.categories} />
   }
@@ -461,6 +592,11 @@ export default function DashboardScreen() {
               >
                 <Icon size={14} color={active ? "#4f46e5" : "#64748b"} />
                 <Text style={{ fontSize: 11, fontWeight: "600", color: active ? "#4f46e5" : "#64748b" }}>{tab.label}</Text>
+                {tab.badge ? (
+                  <View style={{ minWidth: 14, height: 14, paddingHorizontal: 3, borderRadius: 7, backgroundColor: "#f43f5e", alignItems: "center", justifyContent: "center" }}>
+                    <Text style={{ fontSize: 8, fontWeight: "700", color: "white" }}>{tab.badge}</Text>
+                  </View>
+                ) : null}
               </TouchableOpacity>
             )
           })}
@@ -472,17 +608,45 @@ export default function DashboardScreen() {
           </View>
         )}
 
-        {activeTab === "alerts" && insights.length > 0 && (
-          <View style={{ marginBottom: 12 }}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b", marginBottom: 8 }}>{d.alertasFinancieras}</Text>
-            <View style={{ gap: 8 }}>
-              {insights.map((insight, i) => renderInsight(insight, i))}
-            </View>
-          </View>
-        )}
-
         {activeTab === "analysis" && (
           <View style={{ gap: 12, marginBottom: 12 }}>
+            <View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>{d.alertasFinancieras}</Text>
+                {insights.length > 2 ? (
+                  <TouchableOpacity hitSlop={8} onPress={() => setAlertsOpen(true)}>
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#4f46e5" }}>
+                      {d.alertsViewAll} ({insights.length})
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+              {insights.length === 0 ? (
+                <InsightCard>
+                  <View style={{ backgroundColor: "#ecfdf5", borderRadius: 8, padding: 5 }}>
+                    <Bell size={14} color="#059669" />
+                  </View>
+                  <View style={{ flex: 1, justifyContent: "center" }}>
+                    <Text style={{ fontSize: 11, fontWeight: "500", color: "#475569" }}>{d.alertsAllOk}</Text>
+                  </View>
+                </InsightCard>
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
+                  {insights.map((insight, i) => (
+                    <View key={`insight-${i}`} style={{ width: Math.min(contentWidth * 0.86, 360) }}>
+                      {renderInsight(insight, i)}
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+
+            <AnalysisSections analysis={analysis} />
+
             <View style={{ backgroundColor: "white", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#f1f5f9" }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>{d.gastosPorCategoria}</Text>
@@ -604,6 +768,37 @@ export default function DashboardScreen() {
           </View>
         )}
       </View>
+
+      <Modal visible={alertsOpen} animationType="slide" transparent onRequestClose={() => setAlertsOpen(false)}>
+        <Pressable
+          onPress={() => setAlertsOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              backgroundColor: "white",
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              padding: 20,
+              paddingBottom: insets.bottom + 20,
+              maxHeight: "80%",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: "700", color: "#1e293b" }}>{d.alertasFinancieras}</Text>
+              <TouchableOpacity onPress={() => setAlertsOpen(false)} hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748b" }}>{d.antClose}</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={{ gap: 8 }}>
+                {insights.map((insight, i) => renderInsight(insight, i))}
+              </View>
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </ScrollView>
   )
 }

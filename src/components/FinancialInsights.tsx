@@ -1,11 +1,16 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
-import { getFinancialInsights, type FinancialInsight, type ChronicOverspendCategory } from "@/lib/db"
+import { useState } from "react"
+import {
+  type FinancialInsight,
+  type ChronicOverspendCategory,
+  type AntExpensesInsight,
+} from "@/lib/db"
 import { useLanguage } from "@/i18n/useLanguage"
-import { TrendingDown, PiggyBank, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react"
+import { TrendingDown, PiggyBank, AlertTriangle, ChevronLeft, ChevronRight, Coffee } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-function InsightCard({ insight, fmt }: { insight: FinancialInsight; fmt: (n: number) => string }) {
+export function InsightCard({ insight, fmt }: { insight: FinancialInsight; fmt: (n: number) => string }) {
   if (insight.type === "income_drop") {
     return (
       <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm flex items-start gap-3">
@@ -48,7 +53,171 @@ function InsightCard({ insight, fmt }: { insight: FinancialInsight; fmt: (n: num
     return <OverspendCarousel categories={insight.categories} fmt={fmt} />
   }
 
+  if (insight.type === "ant_expenses") {
+    return <AntExpensesCard insight={insight} fmt={fmt} />
+  }
+
   return null
+}
+
+export function AntExpensesDetail({ insight, fmt }: { insight: AntExpensesInsight; fmt: (n: number) => string }) {
+  const { t } = useLanguage()
+  const labels = t.dashboard
+
+  const change = insight.changePercent
+  const trendText =
+    change === null
+      ? labels.antFirstTime
+      : change > 0
+        ? `▲ ${labels.antUp} ${change}% ${labels.antVsPreviousMonth}`
+        : change < 0
+          ? `▼ ${labels.antDown} ${Math.abs(change)}% ${labels.antVsPreviousMonth}`
+          : labels.antSame
+  const trendClass =
+    change === null
+      ? "bg-slate-50 text-slate-500"
+      : change > 0
+        ? "bg-rose-50 text-rose-600"
+        : change < 0
+          ? "bg-emerald-50 text-emerald-600"
+          : "bg-slate-50 text-slate-500"
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-semibold text-slate-800">
+        {labels.antSummaryPrefix} {fmt(insight.total)} {labels.antIn} {insight.count} {labels.antPurchases} (
+        {labels.antAverageLabel} {fmt(insight.average)})
+      </p>
+      {insight.topLabel && (
+        <p className="text-[10px] text-slate-500">
+          {labels.antMostFrequent} <strong className="text-slate-700">{insight.topLabel}</strong> ({insight.topCount}{" "}
+          {labels.antTimes}, {fmt(insight.topTotal)})
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
+          {labels.antThresholdLabel}: {fmt(insight.threshold)}
+        </span>
+        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+          {labels.antShareLabel}: {insight.sharePercent}%
+        </span>
+        <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${trendClass}`}>{trendText}</span>
+      </div>
+
+      {insight.groups.length === 0 ? (
+        <p className="text-xs text-slate-500">{labels.antEmpty}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-100">
+            <thead>
+              <tr>
+                <th className="px-2 py-1.5 text-left text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {labels.antConcept}
+                </th>
+                <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {labels.antCountLabel}
+                </th>
+                <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {labels.antTotalLabel}
+                </th>
+                <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+                  {labels.antAverageShort}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {insight.groups.map((group) => (
+                <tr key={group.label}>
+                  <td className="px-2 py-1.5 text-[11px] font-medium text-slate-700 max-w-[260px] truncate">
+                    {group.label}
+                  </td>
+                  <td className="px-2 py-1.5 text-right text-[11px] text-slate-600 tabular-nums">{group.count}</td>
+                  <td className="px-2 py-1.5 text-right text-[11px] font-semibold text-slate-800 tabular-nums">
+                    {fmt(group.total)}
+                  </td>
+                  <td className="px-2 py-1.5 text-right text-[11px] text-slate-500 tabular-nums">
+                    {fmt(group.average)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AntExpensesCard({ insight, fmt }: { insight: AntExpensesInsight; fmt: (n: number) => string }) {
+  const { t } = useLanguage()
+  const labels = t.dashboard
+  const [open, setOpen] = useState(false)
+
+  const change = insight.changePercent
+  const trendText =
+    change === null
+      ? labels.antFirstTime
+      : change > 0
+        ? `▲ ${labels.antUp} ${change}% ${labels.antVsPreviousMonth}`
+        : change < 0
+          ? `▼ ${labels.antDown} ${Math.abs(change)}% ${labels.antVsPreviousMonth}`
+          : labels.antSame
+  const trendClass =
+    change === null
+      ? "bg-slate-50 text-slate-500"
+      : change > 0
+        ? "bg-rose-50 text-rose-600"
+        : change < 0
+          ? "bg-emerald-50 text-emerald-600"
+          : "bg-slate-50 text-slate-500"
+
+  return (
+    <>
+      <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm flex items-start gap-3">
+        <div className="p-1.5 bg-amber-50 rounded-lg text-amber-600 shrink-0">
+          <Coffee className="size-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-medium text-amber-600">{labels.antTitle}</p>
+          <p className="text-xs font-semibold text-slate-800">
+            {labels.antSummaryPrefix} {fmt(insight.total)} {labels.antIn} {insight.count} {labels.antPurchases} (
+            {labels.antAverageLabel} {fmt(insight.average)})
+          </p>
+          {insight.topLabel && (
+            <p className="text-[10px] text-slate-500 mt-0.5">
+              {labels.antMostFrequent} <strong className="text-slate-700">{insight.topLabel}</strong> ({insight.topCount}{" "}
+              {labels.antTimes}, {fmt(insight.topTotal)})
+            </p>
+          )}
+          <div className="flex items-center gap-1.5 flex-wrap mt-1">
+            <span className={`inline-block text-[9px] font-medium px-1.5 py-0.5 rounded-full ${trendClass}`}>
+              {trendText}
+            </span>
+            <span className="inline-block text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-600">
+              {insight.sharePercent}% {labels.antOfMonthlySpend}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="text-[9px] font-semibold text-indigo-600 hover:underline"
+            >
+              {labels.antViewDetail}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{labels.antDetailTitle}</DialogTitle>
+          </DialogHeader>
+          <AntExpensesDetail insight={insight} fmt={fmt} />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
 }
 
 function OverspendCarousel({ categories, fmt }: { categories: ChronicOverspendCategory[]; fmt: (n: number) => string }) {
@@ -92,34 +261,6 @@ function OverspendCarousel({ categories, fmt }: { categories: ChronicOverspendCa
             </button>
           </div>
         )}
-      </div>
-    </div>
-  )
-}
-
-export function FinancialInsights() {
-  const [insights, setInsights] = useState<FinancialInsight[]>([])
-  const [loading, setLoading] = useState(true)
-  const { fmt } = useLanguage()
-
-  useEffect(() => {
-    let active = true
-    getFinancialInsights()
-      .then((data) => { if (active) setInsights(data) })
-      .catch(() => {})
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [])
-
-  if (loading || insights.length === 0) return null
-
-  return (
-    <div>
-      <h3 className="text-sm font-semibold text-slate-800 mb-3">Alertas financieras</h3>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {insights.map((insight, i) => (
-          <InsightCard key={`${insight.type}-${i}`} insight={insight} fmt={fmt} />
-        ))}
       </div>
     </div>
   )

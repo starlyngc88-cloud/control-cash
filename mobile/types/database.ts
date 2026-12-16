@@ -248,7 +248,33 @@ export interface ChronicOverspendInsight {
   categories: ChronicOverspendCategory[]
 }
 
-export type FinancialInsight = IncomeDropInsight | SavingsRateInsight | ChronicOverspendInsight
+export interface AntExpenseGroup {
+  label: string
+  count: number
+  total: number
+  average: number
+}
+
+export interface AntExpensesInsight {
+  type: "ant_expenses"
+  threshold: number
+  total: number
+  count: number
+  average: number
+  sharePercent: number
+  previousTotal: number | null
+  changePercent: number | null
+  groups: AntExpenseGroup[]
+  topLabel: string | null
+  topCount: number
+  topTotal: number
+}
+
+export type FinancialInsight =
+  | IncomeDropInsight
+  | SavingsRateInsight
+  | ChronicOverspendInsight
+  | AntExpensesInsight
 
 export type TaskStatus = "pending" | "in_progress" | "done"
 

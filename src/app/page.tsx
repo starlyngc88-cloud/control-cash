@@ -2,13 +2,23 @@
 
 import { useEffect, useState, useCallback, useMemo } from "react"
 import Link from "next/link"
-import { getDashboardData, getMonthlyBudgets, getCashflowData, getCategoryCashflowData, type CategoryCashflowItem } from "@/lib/db"
-import type { CashflowPoint } from "@/lib/db"
+import {
+  getDashboardData,
+  getMonthlyBudgets,
+  getCashflowData,
+  getCategoryCashflowData,
+  getFinancialInsights,
+  type CategoryCashflowItem,
+  type CashflowPoint,
+  type FinancialInsight,
+} from "@/lib/db"
+import type { AnalysisDashboard } from "@/lib/analysis"
+import { getAnalysisDashboard } from "@/lib/analysis-db"
 import type { Income, Expense, Person } from "@/types"
-import { Wallet, TrendingDown, TrendingUp, ClipboardList, CalendarDays, LineChart, Activity, Bell } from "lucide-react"
+import { Wallet, TrendingDown, TrendingUp, ClipboardList, CalendarDays, LineChart, Activity } from "lucide-react"
 import { useLanguage } from "@/i18n/useLanguage"
 import { useCashflowFilter, autoGranularity, granularityLabel } from "@/components/contexts/CashflowFilterContext"
-import { FinancialInsights } from "@/components/FinancialInsights"
+import { AnalysisCenter } from "@/components/dashboard/AnalysisCenter"
 import { RecurringCommitmentsCard } from "@/components/recurring-commitments/RecurringCommitmentsCard"
 import { DashboardTabs, type DashboardTab } from "@/components/dashboard/DashboardTabs"
 import { Tooltip } from "@/components/ui/tooltip"
@@ -44,7 +54,7 @@ type DashboardData = {
   recentExpenses: RecentExpense[]
 }
 
-type DashboardTabValue = "calendar" | "alerts" | "analysis" | "activity"
+type DashboardTabValue = "calendar" | "analysis" | "activity"
 
 const pad2 = (n: number) => String(n).padStart(2, "0")
 
@@ -72,13 +82,16 @@ export default function DashboardPage() {
   const [selectedCategories, setSelectedCategories] = useState<string[] | null>(null)
   const [activeTab, setActiveTab] = useState<DashboardTabValue>("calendar")
   const [loading, setLoading] = useState(true)
-  const { t, fmt } = useLanguage()
+  const [insights, setInsights] = useState<FinancialInsight[]>([])
+  const [insightsLoading, setInsightsLoading] = useState(true)
+  const [analysis, setAnalysis] = useState<AnalysisDashboard | null>(null)
+  const [analysisLoading, setAnalysisLoading] = useState(true)
+  const { t, fmt, currency } = useLanguage()
   const d = t.dashboard
 
   const dashboardTabs: DashboardTab[] = [
     { value: "calendar", label: d.tabCalendar, icon: CalendarDays },
-    { value: "alerts", label: d.tabAlerts, icon: Bell },
-    { value: "analysis", label: d.tabAnalysis, icon: LineChart },
+    { value: "analysis", label: d.tabAnalysis, icon: LineChart, badge: insights.length },
     { value: "activity", label: d.tabActivity, icon: Activity },
   ]
 
@@ -115,6 +128,40 @@ export default function DashboardPage() {
       .then((d) => { setCategoryItems(d.items); setCategoryLabels(d.labels) })
       .catch(() => { setCategoryItems([]); setCategoryLabels([]) })
   }, [startDate, endDate, granularity])
+
+  useEffect(() => {
+    let active = true
+    getFinancialInsights(currency)
+      .then((data) => {
+        if (active) setInsights(data)
+      })
+      .catch(() => {
+        if (active) setInsights([])
+      })
+      .finally(() => {
+        if (active) setInsightsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [currency])
+
+  useEffect(() => {
+    let active = true
+    getAnalysisDashboard(startDate, endDate)
+      .then((data) => {
+        if (active) setAnalysis(data)
+      })
+      .catch(() => {
+        if (active) setAnalysis(null)
+      })
+      .finally(() => {
+        if (active) setAnalysisLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [startDate, endDate])
 
   const cashflowChartData = useMemo(() => {
     if (!cashflowData.length) return null
@@ -284,55 +331,61 @@ export default function DashboardPage() {
       {activeTab === "calendar" && <RecurringCommitmentsCard />}
 
       {activeTab === "analysis" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-sm font-semibold text-slate-800">Gastos por Categoría</h3>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
-                  Vista: {granularityLabel(granularity)}
-                </span>
-                {categoryItems.length > 0 && (
-                  <CategoryMultiSelect
-                    items={categoryItems.map((i) => i.name)}
-                    value={selectedCategories}
-                    onChange={setSelectedCategories}
-                  />
-                )}
+        <AnalysisCenter
+          analysis={analysis}
+          analysisLoading={analysisLoading}
+          insights={insights}
+          insightsLoading={insightsLoading}
+          trends={
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="lg:col-span-2 bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-semibold text-slate-800">Gastos por Categoría</h3>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
+                      Vista: {granularityLabel(granularity)}
+                    </span>
+                    {categoryItems.length > 0 && (
+                      <CategoryMultiSelect
+                        items={categoryItems.map((i) => i.name)}
+                        value={selectedCategories}
+                        onChange={setSelectedCategories}
+                      />
+                    )}
+                  </div>
+                </div>
+                <div className="relative h-64">
+                  {categoryChartData ? (
+                    <Line data={categoryChartData} options={categoryOptions} />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-xs text-slate-400">
+                      Sin datos para el período seleccionado
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-semibold text-slate-800">Flujo de Caja</h3>
+                  <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
+                    Vista: {granularityLabel(granularity)}
+                  </span>
+                </div>
+                <div className="relative h-64">
+                  {cashflowChartData ? (
+                    <Line data={cashflowChartData} options={cashflowOptions} />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-xs text-slate-400">
+                      Sin datos para el período seleccionado
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-            <div className="relative h-64">
-              {categoryChartData ? (
-                <Line data={categoryChartData} options={categoryOptions} />
-              ) : (
-                <div className="flex items-center justify-center h-full text-xs text-slate-400">
-                  Sin datos para el período seleccionado
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-100 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-sm font-semibold text-slate-800">Flujo de Caja</h3>
-              <span className="px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide bg-indigo-50 text-indigo-600 rounded-full">
-                Vista: {granularityLabel(granularity)}
-              </span>
-            </div>
-            <div className="relative h-64">
-              {cashflowChartData ? (
-                <Line data={cashflowChartData} options={cashflowOptions} />
-              ) : (
-                <div className="flex items-center justify-center h-full text-xs text-slate-400">
-                  Sin datos para el período seleccionado
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+          }
+        />
       )}
-
-      {activeTab === "alerts" && <FinancialInsights />}
 
       {activeTab === "activity" && (
         <div className="space-y-4">

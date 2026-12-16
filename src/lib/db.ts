@@ -1,7 +1,8 @@
-import { supabase } from "./supabase"
+﻿import { supabase } from "./supabase"
 import type { Person, Income, IncomeCategory, Expense, ExpenseCategory, ExpenseCategoryTab, BudgetTemplate, BudgetCategory, MonthlyBudget, Saving, SavingMovement, FutureExpense, FutureExpenseCategory, SavingCategory, Commitment, CommitmentPayment, AmortizationSchedule, Task, TaskCategory, TaskPriority, TaskStatus } from "@/types"
 import { personSchema, incomeSchema, expenseSchema, expenseCategorySchema, budgetTemplateSchema, budgetCategorySchema, monthlyBudgetSchema, savingCategorySchema, savingSchema, savingMovementSchema, futureExpenseCategorySchema, futureExpenseSchema, commitmentSchema, commitmentPaymentSchema, amortizationScheduleSchema, incomeCategorySchema, taskCategorySchema, taskSchema } from "./validation"
 import { sanitizeInput } from "./sanitize"
+import { detectAntExpenses, type AntExpenseRecord } from "./ant-expenses"
 
 /* ---- People ---- */
 
@@ -561,7 +562,7 @@ function sumBudgetLeaves(cats: BudgetCategory[]): number {
   return cats.filter(c => !parentIds.has(c.id)).reduce((s, c) => s + Number(c.budgeted), 0)
 }
 
-async function getMonthCategories(monthlyBudgetId: string, templateId: string): Promise<BudgetCategory[]> {
+export async function getMonthCategories(monthlyBudgetId: string, templateId: string): Promise<BudgetCategory[]> {
   try {
     const { data, error } = await supabase.from("budget_categories").select("*").eq("monthly_budget_id", monthlyBudgetId).order("name")
     if (error) throw error
@@ -1229,9 +1230,28 @@ export type ChronicOverspendInsight = {
   categories: ChronicOverspendCategory[]
 }
 
-export type FinancialInsight = IncomeDropInsight | SavingsRateInsight | ChronicOverspendInsight
+export type AntExpensesInsight = {
+  type: "ant_expenses"
+  threshold: number
+  total: number
+  count: number
+  average: number
+  sharePercent: number
+  previousTotal: number | null
+  changePercent: number | null
+  groups: { label: string; count: number; total: number; average: number }[]
+  topLabel: string | null
+  topCount: number
+  topTotal: number
+}
 
-export async function getFinancialInsights(): Promise<FinancialInsight[]> {
+export type FinancialInsight =
+  | IncomeDropInsight
+  | SavingsRateInsight
+  | ChronicOverspendInsight
+  | AntExpensesInsight
+
+export async function getFinancialInsights(currency: string = "COP"): Promise<FinancialInsight[]> {
   const insights: FinancialInsight[] = []
   const now = new Date()
   const currentYear = now.getFullYear()
@@ -1360,6 +1380,65 @@ export async function getFinancialInsights(): Promise<FinancialInsight[]> {
         type: "chronic_overspend",
         categories: overspent,
       } as ChronicOverspendInsight)
+    }
+  }
+
+  const monthRange = (monthStr: string) => {
+    const [year, month] = monthStr.split("-").map(Number)
+    const lastDay = new Date(year, month, 0).getDate()
+    return {
+      start: `${monthStr}-01`,
+      end: `${monthStr}-${String(lastDay).padStart(2, "0")}`,
+    }
+  }
+  const currentRange = monthRange(currentMonthStr)
+  const prevRange = monthRange(prevMonthStr)
+
+  const { data: antRows } = await supabase
+    .from("expenses")
+    .select("amount, description, date, budget_category_id, expense_category_id, saving_id")
+    .gte("date", prevRange.start)
+    .lte("date", currentRange.end)
+
+  if (antRows && antRows.length > 0) {
+    const budgetCatIds = [...new Set(antRows.map((row) => row.budget_category_id).filter(Boolean) as string[])]
+    const expenseCatIds = [...new Set(antRows.map((row) => row.expense_category_id).filter(Boolean) as string[])]
+    const [budgetCats, expenseCats] = await Promise.all([
+      budgetCatIds.length > 0
+        ? supabase.from("budget_categories").select("id, name").in("id", budgetCatIds)
+        : Promise.resolve({ data: [] }),
+      expenseCatIds.length > 0
+        ? supabase.from("expense_categories").select("id, name").in("id", expenseCatIds)
+        : Promise.resolve({ data: [] }),
+    ])
+    const budgetCatNames = new Map((budgetCats.data ?? []).map((cat) => [cat.id, cat.name]))
+    const expenseCatNames = new Map((expenseCats.data ?? []).map((cat) => [cat.id, cat.name]))
+
+    const toRecord = (row: typeof antRows[number]): AntExpenseRecord => ({
+      amount: Number(row.amount),
+      description: row.description,
+      date: row.date,
+      categoryName:
+        (row.budget_category_id ? budgetCatNames.get(row.budget_category_id) : null) ??
+        (row.expense_category_id ? expenseCatNames.get(row.expense_category_id) : null) ??
+        null,
+      savingId: row.saving_id,
+    })
+
+    const currentRecords = antRows
+      .filter((row) => row.date >= currentRange.start && row.date <= currentRange.end)
+      .map(toRecord)
+    const previousRecords = antRows
+      .filter((row) => row.date >= prevRange.start && row.date <= prevRange.end)
+      .map(toRecord)
+
+    const antResult = detectAntExpenses(currentRecords, previousRecords, {
+      budgetTotal: currentDash.totalBudgeted,
+      currency,
+    })
+
+    if (antResult) {
+      insights.push({ type: "ant_expenses", ...antResult })
     }
   }
 
