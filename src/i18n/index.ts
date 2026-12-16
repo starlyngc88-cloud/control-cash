@@ -183,6 +183,30 @@ export interface Dictionary {
     tip7: string
     tip8: string
     tip9: string
+    tip10: string
+    tip11: string
+    tip12: string
+    tip13: string
+    modulesTitle: string
+    modulesSubtitle: string
+    module1Title: string
+    module1Desc: string
+    module2Title: string
+    module2Desc: string
+    module3Title: string
+    module3Desc: string
+    module4Title: string
+    module4Desc: string
+    module5Title: string
+    module5Desc: string
+    module6Title: string
+    module6Desc: string
+    module7Title: string
+    module7Desc: string
+    irADashboard: string
+    irAMisTareas: string
+    irARecurrentes: string
+    irAFamilias: string
   }
   personalizacion: {
     title: string
