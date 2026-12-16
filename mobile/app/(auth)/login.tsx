@@ -2,13 +2,14 @@ import { useRef, useState } from "react"
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Alert, ActivityIndicator, ScrollView } from "react-native"
 import { useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { Wallet } from "lucide-react-native"
+import { Wallet, Eye, EyeOff } from "lucide-react-native"
 
 export default function LoginScreen() {
   const router = useRouter()
   const { signIn } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const passwordInputRef = useRef<TextInput>(null)
 
@@ -69,17 +70,28 @@ export default function LoginScreen() {
 
             <View>
               <Text style={{ fontSize: 12, fontWeight: "500", color: "#475569", marginBottom: 6 }}>Contraseña</Text>
-              <TextInput
-                ref={passwordInputRef}
-                style={{ height: 44, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", backgroundColor: "white", fontSize: 14, color: "#1e293b" }}
-                placeholder="••••••••"
-                placeholderTextColor="#94a3b8"
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                returnKeyType="go"
-                onSubmitEditing={handleSubmit}
-              />
+              <View style={{ position: "relative" }}>
+                <TextInput
+                  ref={passwordInputRef}
+                  style={{ height: 44, paddingLeft: 16, paddingRight: 44, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", backgroundColor: "white", fontSize: 14, color: "#1e293b" }}
+                  placeholder="••••••••"
+                  placeholderTextColor="#94a3b8"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  returnKeyType="go"
+                  onSubmitEditing={handleSubmit}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  style={{ position: "absolute", right: 10, top: 0, bottom: 0, justifyContent: "center" }}
+                >
+                  {showPassword ? <EyeOff size={18} color="#64748b" /> : <Eye size={18} color="#64748b" />}
+                </TouchableOpacity>
+              </View>
             </View>
 
             <TouchableOpacity

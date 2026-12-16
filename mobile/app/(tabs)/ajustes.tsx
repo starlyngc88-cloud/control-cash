@@ -3,6 +3,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
 import WorkspaceSelector from "@/components/WorkspaceSelector"
 import { useRouter, type Href } from "expo-router"
+import Constants from "expo-constants"
+import { useLanguage } from "@/i18n"
 import { LogOut, User, Mail, ShieldCheck, CalendarClock, CircleDollarSign, LayoutTemplate, Users, Settings, BookOpen, CreditCard, ChevronRight, type LucideIcon } from "lucide-react-native"
 
 const LINKS: { label: string; icon: LucideIcon; route: Href; color: string; bg: string }[] = [
@@ -19,6 +21,7 @@ export default function AjustesScreen() {
   const insets = useSafeAreaInsets()
   const { user, signOut } = useAuth()
   const router = useRouter()
+  const { t } = useLanguage()
 
   const handleLogout = () => {
     Alert.alert("Cerrar sesión", "¿Estás segura?", [
@@ -92,6 +95,9 @@ export default function AjustesScreen() {
           <LogOut size={14} color="#e11d48" />
           <Text className="text-xs font-semibold text-rose-600">Cerrar sesión</Text>
         </TouchableOpacity>
+        <Text className="text-center text-[10px] text-slate-400 mt-2">
+          {t("ajustes.version")} {Constants.expoConfig?.version ?? "1.0.0"}
+        </Text>
       </View>
     </ScrollView>
   )

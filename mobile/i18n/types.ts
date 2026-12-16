@@ -29,6 +29,23 @@ export interface Dictionary {
     ultimosGastos: string
     sinIngresos: string
     sinGastos: string
+    tabCalendar: string
+    tabAlerts: string
+    tabAnalysis: string
+    tabActivity: string
+    resumen: string
+    kpiPresupuesto: string
+    kpiDisponible: string
+    kpiSaldoReal: string
+    presupuestoInicial: string
+    ingresoInicial: string
+    verDetalle: string
+    alertasFinancieras: string
+    ultimosMovimientos: string
+    sinMovimientos: string
+    gastosPorCategoria: string
+    flujoCaja: string
+    sinDatosPeriodo: string
   }
   gastos: {
     title: string
@@ -142,12 +159,50 @@ export interface Dictionary {
     step8Desc: string
     step9Title: string
     step9Desc: string
+    irAPrefix: string
+    irAIngresos: string
+    irAGastos: string
+    irAAhorros: string
+    irAGastosFuturos: string
+    irACompromisos: string
+    irAPersonalizacion: string
+    irADashboard: string
+    irAMisTareas: string
+    irARecurrentes: string
+    irAAjustes: string
+    irAWallet: string
+    modulesTitle: string
+    modulesSubtitle: string
+    module1Title: string
+    module1Desc: string
+    module2Title: string
+    module2Desc: string
+    module3Title: string
+    module3Desc: string
+    module4Title: string
+    module4Desc: string
+    module5Title: string
+    module5Desc: string
+    module6Title: string
+    module6Desc: string
+    module7Title: string
+    module7Desc: string
+    module8Title: string
+    module8Desc: string
     consejos: string
     tip1: string
     tip2: string
     tip3: string
     tip4: string
     tip5: string
+    tip6: string
+    tip7: string
+    tip8: string
+    tip9: string
+    tip10: string
+    tip11: string
+    tip12: string
+    tip13: string
   }
   personalizacion: {
     title: string

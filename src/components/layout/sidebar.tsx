@@ -232,6 +232,7 @@ export function Sidebar() {
           <LogOut className="size-3.5 shrink-0 mr-2.5" />
           <span>Cerrar sesión</span>
         </button>
+        <p className="px-2.5 pt-1 text-[9px] text-slate-500">{t.app.version}</p>
 
         {/* User profile */}
         <div className="mt-2 flex items-center px-2.5 pt-1.5 border-t border-slate-800">

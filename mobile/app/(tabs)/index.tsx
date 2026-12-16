@@ -6,7 +6,22 @@ import { getDashboardData, getCashflowData, getCategoryCashflowData, getMonthlyB
 import { formatCurrency } from "@/utils/format"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
-import { Wallet, TrendingUp, TrendingDown, PiggyBank, ChevronRight, AlertTriangle, ListTodo, CalendarDays, Bell, Activity, LineChart as LineChartIcon, type LucideIcon } from "lucide-react-native"
+import { useLanguage } from "@/i18n"
+import {
+  Wallet,
+  TrendingUp,
+  TrendingDown,
+  PiggyBank,
+  ClipboardList,
+  ChevronRight,
+  AlertTriangle,
+  ListTodo,
+  CalendarDays,
+  Bell,
+  Activity,
+  LineChart as LineChartIcon,
+  type LucideIcon,
+} from "lucide-react-native"
 import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory } from "@/types/database"
 import LineChart from "@/components/LineChart"
 import DateFilter from "@/components/DateFilter"
@@ -33,10 +48,10 @@ function InsightCard({ children }: { children: ReactNode }) {
   )
 }
 
-function EmptyChart() {
+function EmptyChart({ label }: { label: string }) {
   return (
     <View style={{ height: 170, justifyContent: "center", alignItems: "center" }}>
-      <Text style={{ fontSize: 12, color: "#94a3b8" }}>Sin datos para el período seleccionado</Text>
+      <Text style={{ fontSize: 12, color: "#94a3b8" }}>{label}</Text>
     </View>
   )
 }
@@ -92,6 +107,8 @@ export default function DashboardScreen() {
   const router = useRouter()
   const { width: screenWidth } = useWindowDimensions()
   const { months, setMonths } = useMonthFilter()
+  const { dictionary } = useLanguage()
+  const d = dictionary.dashboard
   const [data, setData] = useState<DashboardData | null>(null)
   const [cashflowData, setCashflowData] = useState<CashflowPoint[]>([])
   const [categoryItems, setCategoryItems] = useState<CategoryCashflowItem[]>([])
@@ -102,15 +119,12 @@ export default function DashboardScreen() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [insights, setInsights] = useState<FinancialInsight[]>([])
-  const [chartTab, setChartTab] = useState<"categorias" | "flujo">("categorias")
-  const [alertIndex, setAlertIndex] = useState(0)
   const [activeTab, setActiveTab] = useState<"calendar" | "alerts" | "analysis" | "activity">("calendar")
   const navNonceRef = useRef(0)
 
   const contentWidth = screenWidth - 32
   const kpiWidth = (contentWidth - 8) / 2
   const chartWidth = Math.min(contentWidth - 24, 600)
-  const safeAlertIndex = Math.min(alertIndex, Math.max(0, insights.length - 1))
 
   const range = useMemo(() => {
     if (months.length === 0) return { startDate: "", endDate: "" }
@@ -218,46 +232,68 @@ export default function DashboardScreen() {
 
   const KPI_CARDS = [
     {
-      label: "Disponible para gastar",
+      id: "presupuesto",
+      label: d.kpiPresupuesto,
+      value: (data?.totalBudgeted ?? 0) - (data?.totalGastosConRubro ?? 0),
+      valueColor: "#4f46e5",
+      icon: ClipboardList,
+      color: "#4f46e5",
+      iconBg: "#eef2ff",
+      subtitle: `${d.presupuestoInicial}: ${formatCurrency(data?.totalBudgeted ?? 0)}`,
+    },
+    {
+      id: "disponible",
+      label: d.kpiDisponible,
       value: (data?.totalIngresos ?? 0) - (data?.totalBudgeted ?? 0) - (data?.totalGastosSinRubro ?? 0),
+      valueColor: "#059669",
       icon: TrendingDown,
       color: "#059669",
       iconBg: "#d1fae5",
-      subtitle: `Ingreso inicial: ${formatCurrency(data?.totalIngresos ?? 0)}`,
+      subtitle: `${d.ingresoInicial}: ${formatCurrency(data?.totalIngresos ?? 0)}`,
     },
     {
-      label: "Gastos",
+      id: "gastos",
+      label: d.gastos,
       value: data?.totalGastos ?? 0,
+      valueColor: "#e11d48",
       icon: TrendingUp,
       color: "#e11d48",
       iconBg: "#ffe4e6",
     },
     {
-      label: "Presupuesto",
-      value: (data?.totalBudgeted ?? 0) - (data?.totalGastosConRubro ?? 0),
+      id: "saldo",
+      label: d.kpiSaldoReal,
+      value: data?.balance ?? 0,
+      valueColor: (data?.balance ?? 0) >= 0 ? "#1e293b" : "#e11d48",
       icon: Wallet,
       color: "#4f46e5",
       iconBg: "#eef2ff",
-      subtitle: `Presupuesto inicial: ${formatCurrency(data?.totalBudgeted ?? 0)}`,
-    },
-    {
-      label: "Saldo real en cuenta a la fecha",
-      value: data?.balance ?? 0,
-      icon: PiggyBank,
-      color: "#475569",
-      iconBg: "#f1f5f9",
     },
   ]
 
-  const recentMovements: { id: string; date: string; amount: number; description: string | null; tipo: "ingreso" | "gasto" }[] = [
-    ...(data?.recentIncomes?.map((i) => ({ ...i, tipo: "ingreso" as const })) ?? []),
-    ...(data?.recentExpenses?.map((e) => ({ ...e, tipo: "gasto" as const })) ?? []),
+  const recentMovements: {
+    id: string
+    date: string
+    amount: number
+    description: string | null
+    persona: string | null
+    tipo: "ingreso" | "gasto"
+  }[] = [
+    ...(data?.recentIncomes?.map((i) => ({ ...i, persona: i.people?.name ?? null, tipo: "ingreso" as const })) ?? []),
+    ...(data?.recentExpenses?.map((e) => ({ ...e, persona: e.people?.name ?? null, tipo: "gasto" as const })) ?? []),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
 
-  const renderInsight = (insight: FinancialInsight) => {
+  const dashboardTabs = [
+    { key: "calendar" as const, label: d.tabCalendar, icon: CalendarDays },
+    { key: "alerts" as const, label: d.tabAlerts, icon: Bell },
+    { key: "analysis" as const, label: d.tabAnalysis, icon: LineChartIcon },
+    { key: "activity" as const, label: d.tabActivity, icon: Activity },
+  ]
+
+  const renderInsight = (insight: FinancialInsight, index: number) => {
     if (insight.type === "income_drop") {
       return (
-        <InsightCard>
+        <InsightCard key={`insight-${index}`}>
           <View style={{ backgroundColor: "#fff1f2", borderRadius: 8, padding: 5 }}>
             <TrendingDown size={14} color="#e11d48" />
           </View>
@@ -275,7 +311,7 @@ export default function DashboardScreen() {
     }
     if (insight.type === "low_savings_rate") {
       return (
-        <InsightCard>
+        <InsightCard key={`insight-${index}`}>
           <View style={{ backgroundColor: "#fffbeb", borderRadius: 8, padding: 5 }}>
             <PiggyBank size={14} color="#d97706" />
           </View>
@@ -291,7 +327,7 @@ export default function DashboardScreen() {
         </InsightCard>
       )
     }
-    return <OverspendCarousel categories={insight.categories} />
+    return <OverspendCarousel key={`insight-${index}`} categories={insight.categories} />
   }
 
   if (loading) {
@@ -314,7 +350,7 @@ export default function DashboardScreen() {
         </View>
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#1e293b" }}>Resumen</Text>
+          <Text style={{ fontSize: 18, fontWeight: "700", color: "#1e293b" }}>{d.resumen}</Text>
           <DateFilter months={months} onChange={setMonths} />
         </View>
 
@@ -348,7 +384,7 @@ export default function DashboardScreen() {
             const Icon = card.icon
             return (
               <View
-                key={card.label}
+                key={card.id}
                 style={{
                   width: kpiWidth,
                   minHeight: 96,
@@ -366,7 +402,7 @@ export default function DashboardScreen() {
                   </View>
                 </View>
                 <Text
-                  style={{ marginTop: 4, fontSize: 14, fontWeight: "700", color: "#1e293b" }}
+                  style={{ marginTop: 4, fontSize: 14, fontWeight: "700", color: card.valueColor }}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                   minimumFontScale={0.7}
@@ -378,18 +414,18 @@ export default function DashboardScreen() {
                     {card.subtitle}
                   </Text>
                 ) : null}
-                {card.label === "Gastos" && data && data.totalBudgeted > 0 && (
+                {card.id === "gastos" && data && data.totalBudgeted > 0 && (
                   <View style={{ marginTop: 6, height: 3, borderRadius: 2, backgroundColor: "#f1f5f9", overflow: "hidden" }}>
                     <View style={{ height: 3, borderRadius: 2, backgroundColor: spentBarColor, width: `${spentPct}%` }} />
                   </View>
                 )}
-                {card.label === "Presupuesto" && monthlyBudgetId && (
+                {card.id === "presupuesto" && monthlyBudgetId && (
                   <TouchableOpacity
                     hitSlop={8}
                     onPress={() => router.push({ pathname: "/presupuesto-detalle", params: { id: monthlyBudgetId } })}
                     style={{ marginTop: 6, flexDirection: "row", alignItems: "center", gap: 2 }}
                   >
-                    <Text style={{ fontSize: 9, fontWeight: "500", color: "#4f46e5" }}>Ver detalle</Text>
+                    <Text style={{ fontSize: 9, fontWeight: "500", color: "#4f46e5" }}>{d.verDetalle}</Text>
                     <ChevronRight size={10} color="#4f46e5" />
                   </TouchableOpacity>
                 )}
@@ -398,23 +434,37 @@ export default function DashboardScreen() {
           })}
         </View>
 
-        <View style={{ flexDirection: "row", backgroundColor: "#f1f5f9", borderRadius: 12, padding: 3, marginBottom: 12 }}>
-          {([
-            ["calendar", "Calendario", CalendarDays],
-            ["alerts", "Alertas", Bell],
-            ["analysis", "Análisis", LineChartIcon],
-            ["activity", "Actividad", Activity],
-          ] as const).map(([key, label, Icon]) => (
-            <TouchableOpacity
-              key={key}
-              onPress={() => setActiveTab(key)}
-              style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: activeTab === key ? "white" : "transparent" }}
-            >
-              <Icon size={14} color={activeTab === key ? "#4f46e5" : "#94a3b8"} />
-              <Text style={{ fontSize: 9, fontWeight: "600", color: activeTab === key ? "#4f46e5" : "#64748b" }}>{label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginBottom: 12 }}
+          contentContainerStyle={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#f1f5f9", padding: 3, borderRadius: 10, borderWidth: 1, borderColor: "#e2e8f0" }}
+        >
+          {dashboardTabs.map((tab) => {
+            const Icon = tab.icon
+            const active = activeTab === tab.key
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setActiveTab(tab.key)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 7,
+                  backgroundColor: active ? "white" : "transparent",
+                  borderWidth: active ? 1 : 0,
+                  borderColor: active ? "#e2e8f0" : "transparent",
+                }}
+              >
+                <Icon size={14} color={active ? "#4f46e5" : "#64748b"} />
+                <Text style={{ fontSize: 11, fontWeight: "600", color: active ? "#4f46e5" : "#64748b" }}>{tab.label}</Text>
+              </TouchableOpacity>
+            )
+          })}
+        </ScrollView>
 
         {activeTab === "calendar" && (
           <View style={{ marginBottom: 12 }}>
@@ -424,171 +474,134 @@ export default function DashboardScreen() {
 
         {activeTab === "alerts" && insights.length > 0 && (
           <View style={{ marginBottom: 12 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <AlertTriangle size={14} color="#d97706" />
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>Alertas financieras</Text>
-                <View style={{ backgroundColor: "#fef3c7", borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
-                  <Text style={{ fontSize: 9, fontWeight: "700", color: "#b45309" }}>{insights.length}</Text>
-                </View>
-              </View>
-              {insights.length > 1 && (
-                <Text style={{ fontSize: 9, color: "#94a3b8", fontVariant: ["tabular-nums"] }}>{safeAlertIndex + 1}/{insights.length}</Text>
-              )}
+            <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b", marginBottom: 8 }}>{d.alertasFinancieras}</Text>
+            <View style={{ gap: 8 }}>
+              {insights.map((insight, i) => renderInsight(insight, i))}
             </View>
-
-            <ScrollView
-              horizontal
-              pagingEnabled
-              nestedScrollEnabled
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={(event) => {
-                const idx = Math.round(event.nativeEvent.contentOffset.x / Math.max(contentWidth, 1))
-                setAlertIndex(Math.max(0, Math.min(insights.length - 1, idx)))
-              }}
-            >
-              {insights.map((insight, i) => (
-                <View key={`insight-${i}`} style={{ width: contentWidth }}>
-                  {renderInsight(insight)}
-                </View>
-              ))}
-            </ScrollView>
-
-            {insights.length > 1 && (
-              <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 8 }}>
-                {insights.map((_, i) => (
-                  <View
-                    key={`dot-${i}`}
-                    style={{ width: i === safeAlertIndex ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === safeAlertIndex ? "#4f46e5" : "#cbd5e1" }}
-                  />
-                ))}
-              </View>
-            )}
           </View>
         )}
 
         {activeTab === "analysis" && (
-        <View style={{ backgroundColor: "white", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#f1f5f9", marginBottom: 12 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>
-              {chartTab === "categorias" ? "Gastos por Categoría" : "Flujo de Caja"}
-            </Text>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#eef2ff" }}>
-              <Text style={{ fontSize: 9, fontWeight: "600", color: "#4f46e5", textTransform: "uppercase" }}>Vista: {granularityLabel(granularity)}</Text>
+          <View style={{ gap: 12, marginBottom: 12 }}>
+            <View style={{ backgroundColor: "white", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#f1f5f9" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>{d.gastosPorCategoria}</Text>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#eef2ff" }}>
+                  <Text style={{ fontSize: 9, fontWeight: "600", color: "#4f46e5", textTransform: "uppercase" }}>Vista: {granularityLabel(granularity)}</Text>
+                </View>
+              </View>
+
+              {categoryItems.length > 0 && (
+                <View style={{ alignItems: "flex-end", marginBottom: 8 }}>
+                  <CategoryFilter
+                    items={categoryItems.map((i) => i.name)}
+                    value={selectedCategories}
+                    onChange={setSelectedCategories}
+                  />
+                </View>
+              )}
+
+              <View style={{ alignItems: "center" }}>
+                {categoryDatasets.length > 0 ? (
+                  <>
+                    <LineChart datasets={categoryDatasets} width={chartWidth} height={170} showLegend={false} />
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 12, paddingTop: 10 }}
+                      style={{ alignSelf: "stretch" }}
+                    >
+                      {categoryDatasets.map((ds, i) => (
+                        <View key={`${ds.label}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ds.color }} />
+                          <Text style={{ fontSize: 10, color: "#64748b" }} numberOfLines={1}>{ds.label}</Text>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </>
+                ) : (
+                  <EmptyChart label={d.sinDatosPeriodo} />
+                )}
+              </View>
+            </View>
+
+            <View style={{ backgroundColor: "white", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "#f1f5f9" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#1e293b" }}>{d.flujoCaja}</Text>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#eef2ff" }}>
+                  <Text style={{ fontSize: 9, fontWeight: "600", color: "#4f46e5", textTransform: "uppercase" }}>Vista: {granularityLabel(granularity)}</Text>
+                </View>
+              </View>
+              <View style={{ alignItems: "center" }}>
+                {cashflowDatasets.length > 0 ? (
+                  <LineChart datasets={cashflowDatasets} width={chartWidth} height={170} />
+                ) : (
+                  <EmptyChart label={d.sinDatosPeriodo} />
+                )}
+              </View>
             </View>
           </View>
-
-          <View style={{ flexDirection: "row", backgroundColor: "#f1f5f9", borderRadius: 10, padding: 3, marginBottom: 10 }}>
-            {([["categorias", "Categorías"], ["flujo", "Flujo"]] as const).map(([key, label]) => (
-              <TouchableOpacity
-                key={key}
-                onPress={() => setChartTab(key)}
-                style={{ flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center", backgroundColor: chartTab === key ? "white" : "transparent" }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: "600", color: chartTab === key ? "#4f46e5" : "#64748b" }}>{label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {chartTab === "categorias" && categoryItems.length > 0 && (
-            <View style={{ alignItems: "flex-end", marginBottom: 8 }}>
-              <CategoryFilter
-                items={categoryItems.map((i) => i.name)}
-                value={selectedCategories}
-                onChange={setSelectedCategories}
-              />
-            </View>
-          )}
-
-          <View style={{ alignItems: "center" }}>
-            {chartTab === "categorias" ? (
-              categoryDatasets.length > 0 ? (
-                <>
-                  <LineChart datasets={categoryDatasets} width={chartWidth} height={170} showLegend={false} />
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 12, paddingTop: 10 }}
-                    style={{ alignSelf: "stretch" }}
-                  >
-                    {categoryDatasets.map((ds, i) => (
-                      <View key={`${ds.label}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ds.color }} />
-                        <Text style={{ fontSize: 10, color: "#64748b" }} numberOfLines={1}>{ds.label}</Text>
-                      </View>
-                    ))}
-                  </ScrollView>
-                </>
-              ) : (
-                <EmptyChart />
-              )
-            ) : cashflowDatasets.length > 0 ? (
-              <LineChart datasets={cashflowDatasets} width={chartWidth} height={170} />
-            ) : (
-              <EmptyChart />
-            )}
-          </View>
-        </View>
         )}
 
         {activeTab === "activity" && (
-        <>
-        <Text style={{ fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 8 }}>Últimos movimientos</Text>
-        <View style={{ backgroundColor: "white", borderRadius: 12, borderWidth: 1, borderColor: "#f1f5f9", overflow: "hidden" }}>
-          {recentMovements.length === 0 ? (
-            <View style={{ padding: 16, alignItems: "center" }}>
-              <Text style={{ fontSize: 11, color: "#94a3b8" }}>Sin movimientos en este período</Text>
-            </View>
-          ) : (
-            recentMovements.slice(0, 5).map((mov) => (
-              <View
-                key={`${mov.tipo}-${mov.id}`}
-                style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#f1f5f9" }}
-              >
-                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: mov.tipo === "ingreso" ? "#d1fae5" : "#ffe4e6", alignItems: "center", justifyContent: "center" }}>
-                  {mov.tipo === "ingreso" ? (
-                    <TrendingDown size={11} color="#059669" />
-                  ) : (
-                    <TrendingUp size={11} color="#e11d48" />
-                  )}
+          <View style={{ marginBottom: 12 }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: "#334155", marginBottom: 8 }}>{d.ultimosMovimientos}</Text>
+            <View style={{ backgroundColor: "white", borderRadius: 12, borderWidth: 1, borderColor: "#f1f5f9", overflow: "hidden" }}>
+              {recentMovements.length === 0 ? (
+                <View style={{ padding: 16, alignItems: "center" }}>
+                  <Text style={{ fontSize: 11, color: "#94a3b8" }}>{d.sinMovimientos}</Text>
                 </View>
-                <View style={{ flex: 1, marginLeft: 10, minWidth: 0 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "500", color: "#0f172a" }} numberOfLines={1}>
-                    {mov.description || "Sin concepto"}
-                  </Text>
-                  <Text style={{ fontSize: 9, color: "#94a3b8" }}>
-                    {new Date(mov.date).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}
-                  </Text>
-                </View>
-                <Text
-                  style={{ fontSize: 11, fontWeight: "700", color: mov.tipo === "ingreso" ? "#059669" : "#e11d48", marginLeft: 8, flexShrink: 0, maxWidth: "45%" }}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
+              ) : (
+                recentMovements.slice(0, 8).map((mov) => (
+                  <View
+                    key={`${mov.tipo}-${mov.id}`}
+                    style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#f1f5f9" }}
+                  >
+                    <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: mov.tipo === "ingreso" ? "#d1fae5" : "#ffe4e6", alignItems: "center", justifyContent: "center" }}>
+                      {mov.tipo === "ingreso" ? (
+                        <TrendingDown size={11} color="#059669" />
+                      ) : (
+                        <TrendingUp size={11} color="#e11d48" />
+                      )}
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10, minWidth: 0 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "500", color: "#0f172a" }} numberOfLines={1}>
+                        {mov.description || "Sin concepto"}
+                      </Text>
+                      <Text style={{ fontSize: 9, color: "#94a3b8" }} numberOfLines={1}>
+                        {new Date(mov.date).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}
+                        {mov.persona ? ` · ${mov.persona}` : ""}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{ fontSize: 11, fontWeight: "700", color: mov.tipo === "ingreso" ? "#059669" : "#e11d48", marginLeft: 8, flexShrink: 0, maxWidth: "45%" }}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
+                    >
+                      {mov.tipo === "ingreso" ? "+" : "-"}{formatCurrency(Number(mov.amount))}
+                    </Text>
+                  </View>
+                ))
+              )}
+              <View style={{ flexDirection: "row", borderTopWidth: recentMovements.length === 0 ? 0 : 1, borderTopColor: "#f1f5f9" }}>
+                <TouchableOpacity
+                  onPress={() => router.push("/(tabs)/ingresos")}
+                  style={{ flex: 1, paddingVertical: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 3, borderRightWidth: 1, borderRightColor: "#f1f5f9" }}
                 >
-                  {mov.tipo === "ingreso" ? "+" : "-"}{formatCurrency(Number(mov.amount))}
-                </Text>
+                  <Text style={{ fontSize: 10, fontWeight: "600", color: "#059669" }}>Ver ingresos</Text>
+                  <ChevronRight size={10} color="#059669" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => router.push("/(tabs)/gastos")}
+                  style={{ flex: 1, paddingVertical: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 3 }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "600", color: "#e11d48" }}>Ver gastos</Text>
+                  <ChevronRight size={10} color="#e11d48" />
+                </TouchableOpacity>
               </View>
-            ))
-          )}
-          <View style={{ flexDirection: "row", borderTopWidth: recentMovements.length === 0 ? 0 : 1, borderTopColor: "#f1f5f9" }}>
-            <TouchableOpacity
-              onPress={() => router.push("/(tabs)/ingresos")}
-              style={{ flex: 1, paddingVertical: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 3, borderRightWidth: 1, borderRightColor: "#f1f5f9" }}
-            >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: "#059669" }}>Ver ingresos</Text>
-              <ChevronRight size={10} color="#059669" />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push("/(tabs)/gastos")}
-              style={{ flex: 1, paddingVertical: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 3 }}
-            >
-              <Text style={{ fontSize: 10, fontWeight: "600", color: "#e11d48" }}>Ver gastos</Text>
-              <ChevronRight size={10} color="#e11d48" />
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
-        </>
         )}
       </View>
     </ScrollView>
