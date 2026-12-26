@@ -204,7 +204,7 @@ export const esStandard: Dictionary = {
     step8Title: "Controla tus Compromisos",
     step8Desc: "Administra deudas grandes (carro, casa, moto) con pagos y abono a capital. Asícialos a un rubro presupuestal y dale seguimiento al progreso de pago.",
     step9Title: "Personaliza tu experiencia",
-    step9Desc: "Elige entre estilo Estándar o Caribe, cambia la moneda (COP/EUR) y gestiona tu espacio de trabajo desde Ajustes. Si eres admin, administra los usuarios autorizados y roles desde Configuración.",
+    step9Desc: "Elige entre estilo Estándar o Caribe, cambia la moneda (COP/EUR) y gestiona tu espacio de trabajo desde Ajustes. Si eres root, administra familias, usuarios y miembros desde Familias; si eres admin, administra los usuarios autorizados y roles desde Configuración.",
     irAPrefix: "Ir a",
     irAIngresos: "Ir a Ingresos",
     irAGastos: "Ir a Gastos",

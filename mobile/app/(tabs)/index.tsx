@@ -21,6 +21,7 @@ import {
   Activity,
   Coffee,
   LineChart as LineChartIcon,
+  Settings,
   type LucideIcon,
 } from "lucide-react-native"
 import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory, AntExpensesInsight } from "@/types/database"
@@ -34,13 +35,13 @@ import RecurringCommitmentsCard from "@/components/recurring/RecurringCommitment
 
 const PALETTE = ["#6366f1", "#f43f5e", "#10b981", "#f59e0b", "#0ea5e9", "#a855f7", "#84cc16", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6", "#22c55e"]
 
-type QuickActionKey = "gasto" | "ingreso" | "wallet" | "tareas"
+type QuickActionKey = "gasto" | "ingreso" | "wallet" | "tarea"
 
 const QUICK_ACTIONS: { key: QuickActionKey; label: string; icon: LucideIcon; color: string; bg: string }[] = [
   { key: "gasto", label: "Gasto", icon: TrendingUp, color: "#e11d48", bg: "#fff1f2" },
   { key: "ingreso", label: "Ingreso", icon: TrendingDown, color: "#059669", bg: "#ecfdf5" },
   { key: "wallet", label: "Wallet", icon: Wallet, color: "#2563eb", bg: "#eff6ff" },
-  { key: "tareas", label: "Tareas", icon: ListTodo, color: "#4f46e5", bg: "#eef2ff" },
+  { key: "tarea", label: "Tarea", icon: ListTodo, color: "#4f46e5", bg: "#eef2ff" },
 ]
 
 function InsightCard({ children }: { children: ReactNode }) {
@@ -310,12 +311,12 @@ export default function DashboardScreen() {
   }
 
   const handleQuickAction = (key: QuickActionKey) => {
-    if (key === "tareas") {
-      router.push("/(tabs)/mis-tareas")
-      return
-    }
     navNonceRef.current += 1
     const t = String(navNonceRef.current)
+    if (key === "tarea") {
+      router.push({ pathname: "/(tabs)/mis-tareas", params: { accion: "nuevo", t } })
+      return
+    }
     if (key === "ingreso") {
       router.push({ pathname: "/(tabs)/ingresos", params: { accion: "nuevo", t } })
       return
@@ -476,8 +477,25 @@ export default function DashboardScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
     >
       <View>
-        <View style={{ marginBottom: 12 }}>
-          <WorkspaceSelector />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12, gap: 10 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <WorkspaceSelector />
+          </View>
+          <Pressable
+            onPress={() => router.push("/(tabs)/ajustes")}
+            hitSlop={8}
+            accessibilityLabel="Ajustes"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "#e2e8f0",
+            }}
+          >
+            <Settings size={18} color="#4f46e5" />
+          </Pressable>
         </View>
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>

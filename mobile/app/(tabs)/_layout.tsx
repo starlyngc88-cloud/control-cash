@@ -14,11 +14,9 @@ const tabs = [
 
 const moreOptions = [
   { name: "mis-tareas", title: "Mis tareas", icon: ListTodo, color: "#4f46e5" },
-  { name: "compromisos-recurrentes", title: "Compromisos recurrentes", icon: CalendarClock, color: "#10b981" },
-  { name: "hucha", title: "Hucha", icon: PiggyBank, color: "#f59e0b" },
   { name: "compromisos", title: "Compromisos", icon: Handshake, color: "#8b5cf6" },
+  { name: "hucha", title: "Ahorros", icon: PiggyBank, color: "#f59e0b" },
   { name: "gastos-futuros", title: "Gastos Futuros", icon: Clock, color: "#06b6d4" },
-  { name: "ajustes", title: "Ajustes", icon: Settings, color: "#64748b" },
 ] as const
 
 export default function TabsLayout() {
@@ -72,11 +70,11 @@ export default function TabsLayout() {
           />
         ))}
         <Tabs.Screen name="mis-tareas" options={{ href: null }} />
-        <Tabs.Screen name="compromisos-recurrentes" options={{ href: null }} />
         <Tabs.Screen name="hucha" options={{ href: null }} />
-        <Tabs.Screen name="ajustes" options={{ href: null }} />
         <Tabs.Screen name="compromisos" options={{ href: null }} />
         <Tabs.Screen name="gastos-futuros" options={{ href: null }} />
+        <Tabs.Screen name="compromisos-recurrentes" options={{ href: null }} />
+        <Tabs.Screen name="ajustes" options={{ href: null }} />
         <Tabs.Screen
           name="more"
           options={{

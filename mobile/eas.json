@@ -6,19 +6,28 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_WEB_URL": "https://control-cash-pearl.vercel.app"
+      }
     },
     "preview": {
       "channel": "main",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_WEB_URL": "https://control-cash-pearl.vercel.app"
       }
     },
     "production": {
       "channel": "main",
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_WEB_URL": "https://control-cash-pearl.vercel.app"
       }
     }
   }

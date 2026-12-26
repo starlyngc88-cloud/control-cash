@@ -91,7 +91,7 @@ export const esKellyCaribe: Dictionary = {
     step8Title: "Controlá tus Compromisos",
     step8Desc: "Administrá las deudas grandes (carro, casa, moto) con pagos y abono a capital. Amárralos a un ramo presupuestal y dale seguimiento al avance.",
     step9Title: "Ponlo a Tu Gusto",
-    step9Desc: "Elegí entre estilo Estándar o Caribe, cambiá la moneda (COP/EUR) y manejá tu espacio de trabajo desde Ajustes. Si ere' admin, manejá los usuarios autorizaos y roles desde Configuración.",
+    step9Desc: "Elegí entre estilo Estándar o Caribe, cambiá la moneda (COP/EUR) y manejá tu espacio de trabajo desde Ajustes. Si ere' root, manejá las familias, usuarios y miembros desde Familias; si ere' admin, manejá los usuarios autorizaos y roles desde Configuración.",
     irAPrefix: "Vamo Pa'",
     irAIngresos: "Vamo Pa' Mete Billete",
     irAGastos: "Vamo Pa' La Plata que Sale",

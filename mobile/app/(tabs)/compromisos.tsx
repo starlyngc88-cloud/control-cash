@@ -5,7 +5,7 @@ import { useRouter } from "expo-router"
 import { getCommitments, createCommitment, updateCommitment, deleteCommitment, getCommitmentPayments, createCommitmentPayment, updateCommitmentPayment, deleteCommitmentPayment, getAllBudgetCategories, type CommitmentWithRelations, type BudgetCategoryWithTemplate } from "@/services/api"
 import { formatCurrency, formatDate } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
-import { Plus, ShieldCheck, Pencil, Trash2, X, ArrowDownCircle, Search, ChevronDown, ChevronRight } from "lucide-react-native"
+import { Plus, ShieldCheck, Pencil, Trash2, X, ArrowDownCircle, Search, ChevronDown, ChevronRight, CalendarClock } from "lucide-react-native"
 import type { CommitmentPayment } from "@/types/database"
 
 export default function CompromisosScreen() {
@@ -191,6 +191,21 @@ export default function CompromisosScreen() {
           <Plus size={14} color="white" /><Text className="text-xs font-semibold text-white">Nuevo</Text>
         </TouchableOpacity>
       </View>
+
+      <TouchableOpacity
+        onPress={() => router.push("/(tabs)/compromisos-recurrentes" as any)}
+        activeOpacity={0.7}
+        className="mx-4 mb-3 bg-white rounded-xl border border-slate-100 shadow-sm flex-row items-center px-3 py-2.5"
+      >
+        <View className="size-8 rounded-lg bg-emerald-50 items-center justify-center">
+          <CalendarClock size={15} color="#10b981" />
+        </View>
+        <View className="flex-1 ml-3">
+          <Text className="text-xs font-semibold text-slate-700">Compromisos recurrentes</Text>
+          <Text className="text-[10px] text-slate-400">Ahorros periódicos y próximos vencimientos</Text>
+        </View>
+        <ChevronRight size={14} color="#cbd5e1" />
+      </TouchableOpacity>
 
       <View className="mx-4 mb-3">
         <View className="flex-row items-center bg-white rounded-xl border border-slate-200 px-3 h-9">

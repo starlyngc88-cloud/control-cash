@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useLocalSearchParams } from "expo-router"
 import {
   View,
   Text,
@@ -199,6 +200,8 @@ export default function MisTareasScreen() {
   const insets = useSafeAreaInsets()
   const { dictionary } = useLanguage()
   const dict = dictionary.misTareas
+  const { accion, t: accionNonce } = useLocalSearchParams<{ accion?: string; t?: string }>()
+  const handledActionRef = useRef<string | null>(null)
 
   const [tasks, setTasks] = useState<Task[]>([])
   const [categories, setCategories] = useState<TaskCategory[]>([])
@@ -347,6 +350,15 @@ export default function MisTareasScreen() {
     setDueDate("")
     setModalOpen(true)
   }
+
+  useEffect(() => {
+    if (!accion) return
+    const key = `${accion}:${accionNonce ?? ""}`
+    if (handledActionRef.current === key) return
+    handledActionRef.current = key
+    if (accion === "nuevo") openNew()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accion, accionNonce])
 
   const openEdit = (task: Task) => {
     setEditing(task)
