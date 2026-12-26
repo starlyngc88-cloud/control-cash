@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react"
 import { supabase } from "@/lib/supabase"
+import { clearCache, initCache } from "@/lib/queryCache"
 import { findOrCreatePersonForUser } from "@/services/api"
 import type { Person, UserProfile, Workspace, WorkspaceMember } from "@/types/database"
 import type { Session, User } from "@supabase/supabase-js"
@@ -12,6 +13,7 @@ type AuthContextType = {
   user: User | null
   session: Session | null
   loading: boolean
+  contextReady: boolean
   person: Person | null
   role: Role
   profile: UserProfile | null
@@ -30,7 +32,7 @@ type AuthContextType = {
 }
 
 const AuthContext = createContext<AuthContextType>({
-  user: null, session: null, loading: true, person: null, role: null,
+  user: null, session: null, loading: true, contextReady: false, person: null, role: null,
   profile: null, workspaces: [], activeWorkspaceId: null, activeWorkspace: null,
   isRoot: false, mustChangePassword: false,
   signIn: async () => ({ error: "Not initialized" }),
@@ -64,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  const [contextReady, setContextReady] = useState(false)
   const [person, setPerson] = useState<Person | null>(null)
   const [role, setRole] = useState<Role>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
@@ -71,33 +74,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string | null>(null)
 
   const loadWorkspaceContext = useCallback(async (uid: string) => {
-    const [{ data: profileData }, { data: membershipData }] = await Promise.all([
-      supabase.from("user_profiles").select("*").eq("user_id", uid).maybeSingle(),
-      supabase
-        .from("workspace_members")
-        .select("*")
-        .eq("user_id", uid)
-        .eq("status", "active"),
-    ])
+    try {
+      const [{ data: profileData }, { data: membershipData }] = await Promise.all([
+        supabase.from("user_profiles").select("*").eq("user_id", uid).maybeSingle(),
+        supabase
+          .from("workspace_members")
+          .select("*")
+          .eq("user_id", uid)
+          .eq("status", "active"),
+      ])
 
-    const memberships = (membershipData ?? []) as WorkspaceMember[]
-    const wsIds = [...new Set(memberships.map((m) => m.workspace_id))]
-    let wsList: Workspace[] = []
-    if (wsIds.length > 0) {
-      const { data: wsData } = await supabase.from("workspaces").select("*").in("id", wsIds)
-      wsList = ((wsData ?? []) as Workspace[]).sort((a, b) => a.name.localeCompare(b.name))
+      const memberships = (membershipData ?? []) as WorkspaceMember[]
+      const wsIds = [...new Set(memberships.map((m) => m.workspace_id))]
+      let wsList: Workspace[] = []
+      if (wsIds.length > 0) {
+        const { data: wsData } = await supabase.from("workspaces").select("*").in("id", wsIds)
+        wsList = ((wsData ?? []) as Workspace[]).sort((a, b) => a.name.localeCompare(b.name))
+      }
+
+      const prof = (profileData as UserProfile | null) ?? null
+      const preferred =
+        prof?.active_workspace_id ??
+        memberships.find((m) => m.is_default)?.workspace_id ??
+        wsList[0]?.id ??
+        null
+
+      setProfile(prof)
+      setWorkspaces(wsList)
+      setActiveWorkspaceIdState(preferred)
+    } catch (error) {
+      console.error("[KellyCash][Mobile][Auth] Failed to load workspace context", error)
+    } finally {
+      setContextReady(true)
     }
-
-    const prof = (profileData as UserProfile | null) ?? null
-    const preferred =
-      prof?.active_workspace_id ??
-      memberships.find((m) => m.is_default)?.workspace_id ??
-      wsList[0]?.id ??
-      null
-
-    setProfile(prof)
-    setWorkspaces(wsList)
-    setActiveWorkspaceIdState(preferred)
   }, [])
 
   const refreshWorkspace = useCallback(async () => {
@@ -115,6 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
+    void initCache()
     const timeout = setTimeout(() => {
       if (active) {
         console.warn("[KellyCash][Mobile][Auth] getSession tardó demasiado, se fuerza salir del estado de carga")
@@ -165,6 +175,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null)
         setWorkspaces([])
         setActiveWorkspaceIdState(null)
+        setContextReady(false)
+        void clearCache()
       }
     })
 
@@ -208,6 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut()
+    await clearCache()
     setUser(null)
     setSession(null)
     setPerson(null)
@@ -215,6 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null)
     setWorkspaces([])
     setActiveWorkspaceIdState(null)
+    setContextReady(false)
   }
 
   const resetPassword = async (email: string) => {
@@ -237,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         session,
         loading,
+        contextReady,
         person,
         role,
         profile,

@@ -1,8 +1,11 @@
-import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from "react"
-import { View, Text, ScrollView, RefreshControl, ActivityIndicator, useWindowDimensions, TouchableOpacity, Modal, Pressable } from "react-native"
+import { useState, useCallback, useMemo, useRef, type ReactNode } from "react"
+import { View, Text, ScrollView, RefreshControl, useWindowDimensions, TouchableOpacity, Modal, Pressable } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { getDashboardData, getCashflowData, getCategoryCashflowData, getMonthlyBudgets, getFinancialInsights, getAnalysisDashboard, autoGranularity, granularityLabel } from "@/services/api"
+import { autoGranularity, granularityLabel } from "@/services/api"
+import { loadDashboardData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { DashboardSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency } from "@/utils/format"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
@@ -21,11 +24,9 @@ import {
   Activity,
   Coffee,
   LineChart as LineChartIcon,
-  Settings,
   type LucideIcon,
 } from "lucide-react-native"
-import type { DashboardData, CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory, AntExpensesInsight } from "@/types/database"
-import type { AnalysisDashboard } from "@/lib/analysis"
+import type { CashflowPoint, CategoryCashflowItem, FinancialInsight, ChronicOverspendCategory, AntExpensesInsight } from "@/types/database"
 import AnalysisSections from "@/components/AnalysisSections"
 import LineChart from "@/components/LineChart"
 import DateFilter from "@/components/DateFilter"
@@ -34,6 +35,11 @@ import WorkspaceSelector from "@/components/WorkspaceSelector"
 import RecurringCommitmentsCard from "@/components/recurring/RecurringCommitmentsCard"
 
 const PALETTE = ["#6366f1", "#f43f5e", "#10b981", "#f59e0b", "#0ea5e9", "#a855f7", "#84cc16", "#ec4899", "#14b8a6", "#f97316", "#8b5cf6", "#22c55e"]
+
+const EMPTY_CASHFLOW: CashflowPoint[] = []
+const EMPTY_CATEGORY_ITEMS: CategoryCashflowItem[] = []
+const EMPTY_CATEGORY_LABELS: string[] = []
+const EMPTY_INSIGHTS: FinancialInsight[] = []
 
 type QuickActionKey = "gasto" | "ingreso" | "wallet" | "tarea"
 
@@ -235,17 +241,7 @@ export default function DashboardScreen() {
   const { months, setMonths } = useMonthFilter()
   const { dictionary, currency } = useLanguage()
   const d = dictionary.dashboard
-  const [data, setData] = useState<DashboardData | null>(null)
-  const [cashflowData, setCashflowData] = useState<CashflowPoint[]>([])
-  const [categoryItems, setCategoryItems] = useState<CategoryCashflowItem[]>([])
-  const [categoryLabels, setCategoryLabels] = useState<string[]>([])
   const [selectedCategories, setSelectedCategories] = useState<string[] | null>(null)
-  const [monthlyBudgetId, setMonthlyBudgetId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
-  const [insights, setInsights] = useState<FinancialInsight[]>([])
-  const [analysis, setAnalysis] = useState<AnalysisDashboard | null>(null)
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<"calendar" | "analysis" | "activity">("calendar")
   const navNonceRef = useRef(0)
@@ -264,50 +260,38 @@ export default function DashboardScreen() {
 
   const granularity = useMemo(() => autoGranularity(range.startDate, range.endDate), [range])
 
-  const load = useCallback(async () => {
-    try {
-      setLoadError(null)
-      const [dashboard, budgets, cashflow, category, insightsData, analysisData] = await Promise.all([
-        getDashboardData(months),
-        getMonthlyBudgets(),
-        range.startDate ? getCashflowData(range.startDate, range.endDate, granularity) : Promise.resolve([] as CashflowPoint[]),
-        range.startDate ? getCategoryCashflowData(range.startDate, range.endDate, granularity) : Promise.resolve({ labels: [], items: [] }),
-        getFinancialInsights(currency),
-        range.startDate ? getAnalysisDashboard(range.startDate, range.endDate) : Promise.resolve(null),
-      ])
-      setData(dashboard)
-      setCashflowData(cashflow)
-      setCategoryItems(category.items)
-      setCategoryLabels(category.labels)
-      setInsights(insightsData)
-      setAnalysis(analysisData)
-      if (months.length === 1) {
-        const firstDay = months[0] + "-01"
-        const mb = budgets.find((b) => b.month === firstDay)
-        setMonthlyBudgetId(mb?.id ?? null)
-      } else {
-        setMonthlyBudgetId(null)
-      }
-    } catch (error) {
-      console.error("[KellyCash][Mobile][Dashboard] load failed", error)
-      setLoadError("No se pudieron cargar los resúmenes. Verifica sesión, RLS y variables de Supabase.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [months, range, granularity, currency])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "dashboard",
+    params: { months, currency },
+    tags: ["expenses", "incomes", "savings", "budgets"],
+    loader: () => loadDashboardData({ months, currency }),
+    errorMessage: "No se pudieron cargar los resumenes. Verifica la sesion, RLS y variables de Supabase.",
+  })
 
-  useEffect(() => {
-    void (async () => { await load() })()
-  }, [load])
+  const data = snapshot?.dashboard ?? null
+  const cashflowData = snapshot?.cashflowData ?? EMPTY_CASHFLOW
+  const categoryItems = snapshot?.categoryItems ?? EMPTY_CATEGORY_ITEMS
+  const categoryLabels = snapshot?.categoryLabels ?? EMPTY_CATEGORY_LABELS
+  const monthlyBudgetId = snapshot?.monthlyBudgetId ?? null
+  const insights = snapshot?.insights ?? EMPTY_INSIGHTS
+  const analysis = snapshot?.analysis ?? null
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   useRealtimeSubscription("expenses", () => load(), () => load(), () => load())
   useRealtimeSubscription("income", () => load(), () => load(), () => load())
   useRealtimeSubscription("savings", () => load(), () => load(), () => load())
 
   const onRefresh = () => {
-    setRefreshing(true)
-    load()
+    void refresh(true)
   }
 
   const handleQuickAction = (key: QuickActionKey) => {
@@ -462,40 +446,19 @@ export default function DashboardScreen() {
     return <OverspendCarousel key={`insight-${index}`} categories={insight.categories} />
   }
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, backgroundColor: "#f8fafc", justifyContent: "center", alignItems: "center", paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <DashboardSkeleton topInset={insets.top} />
   }
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: "#f8fafc", paddingTop: insets.top + 12 }}
       contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
     >
       <View>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12, gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <WorkspaceSelector />
-          </View>
-          <Pressable
-            onPress={() => router.push("/(tabs)/ajustes")}
-            hitSlop={8}
-            accessibilityLabel="Ajustes"
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: "#e2e8f0",
-            }}
-          >
-            <Settings size={18} color="#4f46e5" />
-          </Pressable>
+        <View style={{ marginBottom: 12 }}>
+          <WorkspaceSelector />
         </View>
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>

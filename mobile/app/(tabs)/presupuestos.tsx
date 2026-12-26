@@ -1,25 +1,26 @@
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useMemo } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform, useWindowDimensions } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { getBudgetTemplates, createBudgetTemplate, getBudgetCategories, createBudgetCategory, updateBudgetCategory, deleteBudgetCategory, getMonthlyBudgets, createMonthlyBudget, deleteMonthlyBudget, type MonthlyBudgetWithTotals } from "@/services/api"
+import { getBudgetCategories, createBudgetCategory, updateBudgetCategory, deleteBudgetCategory, createMonthlyBudget, deleteMonthlyBudget, type MonthlyBudgetWithTotals } from "@/services/api"
+import { loadPresupuestosData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency, formatMonth, getMonthId } from "@/utils/format"
 import { Plus, Pencil, Trash2, X, Calendar, ChevronRight, ChevronLeft, ChevronDown, LayoutTemplate } from "lucide-react-native"
 import type { BudgetTemplate, BudgetCategory } from "@/types/database"
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+const EMPTY_TEMPLATES: BudgetTemplate[] = []
+const EMPTY_MONTHLY_BUDGETS: MonthlyBudgetWithTotals[] = []
+
 export default function PresupuestosScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { width } = useWindowDimensions()
   const isTablet = width >= 768
-  const [templates, setTemplates] = useState<BudgetTemplate[]>([])
-  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null)
   const [categories, setCategories] = useState<BudgetCategory[]>([])
-  const [monthlyBudgets, setMonthlyBudgets] = useState<MonthlyBudgetWithTotals[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [monthModalOpen, setMonthModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -38,30 +39,33 @@ export default function PresupuestosScreen() {
     return new Date(now.getFullYear(), now.getMonth(), 1)
   })
 
-  const load = useCallback(async () => {
-    try {
-      let tmpl = await getBudgetTemplates()
-      if (tmpl.length === 0) {
-        const { data } = await createBudgetTemplate("Modelo Base")
-        if (data) tmpl = await getBudgetTemplates()
-      }
-      const monthly = await getMonthlyBudgets()
-      setTemplates(tmpl)
-      setMonthlyBudgets(monthly)
-      setSelectedTemplate((cur) => {
-        if (cur && tmpl.some((t) => t.id === cur)) return cur
-        const base = tmpl.find((t) => t.name.toLowerCase() === "modelo base")
-        return base?.id ?? tmpl[0]?.id ?? null
-      })
-    } catch {
-      Alert.alert("Error", "No se pudo cargar la plantilla base.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: queryError,
+    refresh,
+  } = useCachedQuery({
+    screen: "presupuestos",
+    tags: ["budgets"],
+    loader: () => loadPresupuestosData(),
+    errorMessage: "No se pudo cargar la plantilla base.",
+  })
 
-  useEffect(() => { void (async () => { await load() })() }, [load])
+  const templates = snapshot?.templates ?? EMPTY_TEMPLATES
+  const monthlyBudgets = snapshot?.monthlyBudgets ?? EMPTY_MONTHLY_BUDGETS
+  const selectedTemplate = useMemo(() => {
+    const base = templates.find((t) => t.name.toLowerCase() === "modelo base")
+    return base?.id ?? templates[0]?.id ?? null
+  }, [templates])
+
+  useEffect(() => {
+    if (queryError && !snapshot) Alert.alert("Error", queryError)
+  }, [queryError, snapshot])
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   useEffect(() => {
     void (async () => {
@@ -163,11 +167,7 @@ export default function PresupuestosScreen() {
 
   const currentMonthStr = getMonthId(new Date())
 
-  if (loading) return (
-    <View className="flex-1 bg-[#f8fafc] items-center justify-center" style={{ paddingTop: insets.top }}>
-      <ActivityIndicator size="large" color="#4f46e5" />
-    </View>
-  )
+  if (isInitialLoading) return <ListSkeleton topInset={insets.top} />
 
   return (
     <View className="flex-1 bg-[#f8fafc]" style={{ paddingTop: insets.top + 12 }}>
@@ -179,7 +179,7 @@ export default function PresupuestosScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}>
+      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}>
         {isTablet ? (
           <View className="flex-row gap-4">
             {/* Columna izquierda: Plantilla base */}

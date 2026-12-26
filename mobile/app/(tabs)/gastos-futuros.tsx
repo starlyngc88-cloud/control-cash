@@ -1,9 +1,12 @@
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useMemo } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { getFutureExpenses, getFutureExpenseCategories, createFutureExpense, createFutureExpenseCategory, updateFutureExpense, updateFutureExpenseCategory, deleteFutureExpense, deleteFutureExpenseCategory, updateFutureExpenseStatus, completeFutureExpense, getPeople, getSavings, type FutureExpenseWithRelations, type SavingWithRelations } from "@/services/api"
+import { createFutureExpense, createFutureExpenseCategory, updateFutureExpense, updateFutureExpenseCategory, deleteFutureExpense, deleteFutureExpenseCategory, updateFutureExpenseStatus, completeFutureExpense, type FutureExpenseWithRelations, type SavingWithRelations } from "@/services/api"
+import { loadGastosFuturosData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { Plus, CalendarClock, Pencil, Trash2, Search, X, CheckCircle2, ChevronDown, ChevronRight } from "lucide-react-native"
@@ -11,17 +14,15 @@ import type { FutureExpenseCategory, Person } from "@/types/database"
 
 const STATUS_LABELS: Record<string, string> = { planned: "Planeado", completed: "Completado", cancelled: "Cancelado" }
 
+const EMPTY_ITEMS: FutureExpenseWithRelations[] = []
+const EMPTY_CATEGORIES: FutureExpenseCategory[] = []
+const EMPTY_PEOPLE: Person[] = []
+const EMPTY_SAVINGS: SavingWithRelations[] = []
+
 export default function GastosFuturosScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { person: authPerson } = useAuth()
-  const [items, setItems] = useState<FutureExpenseWithRelations[]>([])
-  const [categories, setCategories] = useState<FutureExpenseCategory[]>([])
-  const [people, setPeople] = useState<Person[]>([])
-  const [savings, setSavings] = useState<SavingWithRelations[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState("")
   const [modalOpen, setModalOpen] = useState(false)
   const [catModalOpen, setCatModalOpen] = useState(false)
@@ -44,28 +45,30 @@ export default function GastosFuturosScreen() {
   const [planCuota, setPlanCuota] = useState("")
   const [savingId, setSavingId] = useState("")
 
-  const load = useCallback(async () => {
-    try {
-      setLoadError(null)
-      const [fe, cats] = await Promise.all([getFutureExpenses(), getFutureExpenseCategories()])
-      setItems(fe)
-      setCategories(cats)
-      getSavings().then((s) => setSavings(s)).catch(() => {})
-      getPeople().then((p) => setPeople(p)).catch(() => {})
-    } catch (error) {
-      console.error("[KellyCash][Mobile][GastosFuturos] load failed", error)
-      setLoadError("No se pudieron cargar los gastos futuros desde Supabase.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "gastos-futuros",
+    tags: ["future", "savings", "people"],
+    loader: loadGastosFuturosData,
+    errorMessage: "No se pudieron cargar los gastos futuros desde Supabase.",
+  })
 
-  useEffect(() => {
-    void (async () => { await load() })()
-  }, [load])
+  const items = snapshot?.items ?? EMPTY_ITEMS
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+  const people = snapshot?.people ?? EMPTY_PEOPLE
+  const savings = snapshot?.savings ?? EMPTY_SAVINGS
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   useRealtimeSubscription("future_expenses", () => load(), () => load(), () => load())
+  useRealtimeSubscription("future_expense_categories", () => load(), () => load(), () => load())
 
   const catNameMap = Object.fromEntries(categories.map((c: FutureExpenseCategory) => [c.id, c.name]))
 
@@ -151,8 +154,6 @@ export default function GastosFuturosScreen() {
         await createFutureExpenseCategory({ name: catManagerName.trim() })
       }
       setCatModalOpen(false); setCatManagerName(""); setEditingCat(null)
-      const cats = await getFutureExpenseCategories()
-      setCategories(cats)
       load()
     } catch { Alert.alert("Error", "No se pudo guardar la categoría.") }
     finally { setSubmitting(false) }
@@ -171,8 +172,6 @@ export default function GastosFuturosScreen() {
       for (const fe of catDeleteExpenses) await deleteFutureExpense(fe.id)
       await deleteFutureExpenseCategory(catDeleteTarget.id)
       setCatDeleteTarget(null); setCatDeleteExpenses([])
-      const cats = await getFutureExpenseCategories()
-      setCategories(cats)
       if (categoryId === catDeleteTarget.id) setCategoryId("")
       load()
     } catch { Alert.alert("Error", "No se pudo eliminar la categoría.") }
@@ -226,11 +225,7 @@ export default function GastosFuturosScreen() {
   const allExpanded = [...grouped.keys()].length > 0 && [...grouped.keys()].every((k) => expandedCats.has(k))
   const hasItems = items.length > 0 || categories.length > 0
 
-  if (loading) return (
-    <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-      <ActivityIndicator size="large" color="#4f46e5" />
-    </View>
-  )
+  if (isInitialLoading) return <ListSkeleton topInset={insets.top} />
 
   const renderRow = (item: FutureExpenseWithRelations) => {
     const urgency = getUrgency(item.expected_date)
@@ -334,7 +329,7 @@ export default function GastosFuturosScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}>
+      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}>
         <TouchableOpacity onPress={openCatManager} className="flex-row items-center gap-1.5 mb-3">
           <Plus size={12} color="#4f46e5" /><Text className="text-xs font-medium text-indigo-600">Agregar categoría</Text>
         </TouchableOpacity>

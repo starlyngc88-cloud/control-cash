@@ -1,15 +1,24 @@
 import { useLocalSearchParams, router } from "expo-router"
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
-import { getMonthlyBudgetDashboard, createExpense, createBudgetCategory, updateBudgetCategory, deleteBudgetCategory, setBudgetCategoryPaid, getMonthlyBudgets, getPeople, type MonthCategoryNode } from "@/services/api"
+import { createExpense, createBudgetCategory, updateBudgetCategory, deleteBudgetCategory, setBudgetCategoryPaid, type MonthCategoryNode } from "@/services/api"
+import { loadPresupuestoDetalleData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency, formatMonth } from "@/utils/format"
 import { X, ChevronDown, ChevronRight, Pencil, Plus, Trash2, CheckCircle2, ChevronLeft } from "lucide-react-native"
 import type { Person } from "@/types/database"
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const emDash = "—"
+
+const EMPTY_TOTALS = { totalIngresos: 0, totalBudgeted: 0, totalGastos: 0, balance: 0 }
+const EMPTY_ROOTS: MonthCategoryNode[] = []
+const EMPTY_PEOPLE: Person[] = []
+const EMPTY_MONTHS: { id: string; month: string }[] = []
 
 const COL_WIDTHS = { name: 150, num: 74, status: 54, actions: 128 }
 
@@ -32,16 +41,9 @@ export default function PresupuestoDetalleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const insets = useSafeAreaInsets()
   const { person: authPerson } = useAuth()
-  const [monthlyBudget, setMonthlyBudget] = useState<{ month: string; templateName: string } | null>(null)
-  const [totals, setTotals] = useState({ totalIngresos: 0, totalBudgeted: 0, totalGastos: 0, balance: 0 })
-  const [roots, setRoots] = useState<MonthCategoryNode[]>([])
-  const [people, setPeople] = useState<Person[]>([])
-  const [allMonths, setAllMonths] = useState<{ id: string; month: string }[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
+  const expandedInitRef = useRef<string | null>(null)
 
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [editingCat, setEditingCat] = useState<MonthCategoryNode | null>(null)
@@ -66,28 +68,40 @@ export default function PresupuestoDetalleScreen() {
   const [expPerson, setExpPerson] = useState("")
   const [expDate, setExpDate] = useState("")
 
-  const load = useCallback(async () => {
-    if (!id) { setLoading(false); setRefreshing(false); return }
-    try {
-      setLoadError(null)
-      const [data, p, months] = await Promise.all([getMonthlyBudgetDashboard(id), getPeople(), getMonthlyBudgets()])
-      setMonthlyBudget({ month: data.month, templateName: data.templateName })
-      setTotals({ totalIngresos: data.totalIngresos, totalBudgeted: data.totalBudgeted, totalGastos: data.totalGastos, balance: data.balance })
-      setRoots(data.categories)
-      setPeople(p)
-      setAllMonths(months.map((m) => ({ id: m.id, month: m.month })))
-      const withChildren = data.categories.filter((c) => c.children.length > 0)
-      setExpanded(new Set(withChildren.map((c) => c.id)))
-    } catch (error) {
-      console.error("[KellyCash][Mobile][PresupuestoDetalle] load failed", error)
-      setLoadError("No se pudo calcular el detalle del presupuesto con los gastos actuales.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [id])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "presupuesto-detalle",
+    params: { id },
+    tags: ["budgets", "expenses", "incomes", "people"],
+    loader: () => loadPresupuestoDetalleData(id),
+    enabled: Boolean(id),
+    errorMessage: "No se pudo calcular el detalle del presupuesto con los gastos actuales.",
+  })
 
-  useEffect(() => { void (async () => { await load() })() }, [load])
+  const monthlyBudget = snapshot?.monthlyBudget ?? null
+  const totals = snapshot?.totals ?? EMPTY_TOTALS
+  const roots = snapshot?.roots ?? EMPTY_ROOTS
+  const people = snapshot?.people ?? EMPTY_PEOPLE
+  const allMonths = snapshot?.allMonths ?? EMPTY_MONTHS
+
+  const load = useCallback(async () => {
+    await refresh(false)
+  }, [refresh])
+
+  useRealtimeSubscription("budget_categories", () => load(), () => load(), () => load())
+  useRealtimeSubscription("expenses", () => load(), () => load(), () => load())
+
+  useEffect(() => {
+    if (!snapshot || expandedInitRef.current === id) return
+    expandedInitRef.current = id
+    const withChildren = snapshot.roots.filter((cat) => cat.children.length > 0)
+    setExpanded(new Set(withChildren.map((cat) => cat.id)))
+  }, [snapshot, id])
 
   const openAddExpense = (cat: MonthCategoryNode) => {
     setExpCatId(cat.id)
@@ -291,12 +305,8 @@ export default function PresupuestoDetalleScreen() {
     )
   }
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, backgroundColor: "#f8fafc", alignItems: "center", justifyContent: "center", paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   if (!monthlyBudget) {
@@ -378,7 +388,7 @@ export default function PresupuestoDetalleScreen() {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}
       >
         <ScrollView horizontal showsHorizontalScrollIndicator>
           <View style={{ minWidth: 150 + COL_WIDTHS.num * 4 + COL_WIDTHS.status + COL_WIDTHS.actions }}>

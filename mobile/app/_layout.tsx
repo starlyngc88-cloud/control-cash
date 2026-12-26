@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar"
 import { AuthProvider, useAuth } from "@/providers/AuthProvider"
 import { UpdateProvider } from "@/providers/UpdateProvider"
 import { useWalletNotifications } from "@/hooks/useWalletNotifications"
+import { useScreenPrefetch } from "@/hooks/useScreenPrefetch"
 import { LanguageProvider } from "@/i18n"
 import { CashflowFilterProvider } from "@/contexts/CashflowFilterContext"
 import { useEffect } from "react"
@@ -18,6 +19,7 @@ function RootLayoutNav() {
   const router = useRouter()
 
   useWalletNotifications()
+  useScreenPrefetch()
 
   useEffect(() => {
     if (Platform.OS === "android" && Platform.Version >= 33) {

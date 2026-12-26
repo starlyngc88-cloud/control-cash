@@ -1,22 +1,24 @@
-import { useEffect, useState, useCallback } from "react"
+import { useState, useCallback } from "react"
 import { View, Text, ScrollView, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, Switch } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
 import { useLanguage } from "@/i18n"
-import { getAllowedUsers, createAllowedUser, updateAllowedUser, deleteAllowedUser, getUserRole, updateUserRole } from "@/services/api"
+import { createAllowedUser, updateAllowedUser, deleteAllowedUser, getUserRole, updateUserRole } from "@/services/api"
+import { loadPersonalizacionData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { supabase } from "@/lib/supabase"
 import { Shield, Users, Key, X, Plus, Trash2, Mail, Lock } from "lucide-react-native"
 import type { AllowedUser, UserRole } from "@/types/database"
+
+const EMPTY_USERS: AllowedUser[] = []
 
 export default function PersonalizacionScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { user } = useAuth()
   const { language, currency, setLanguage, setCurrency } = useLanguage()
-  const [allowedUsers, setAllowedUsers] = useState<AllowedUser[]>([])
-  const [userRole, setUserRole] = useState<UserRole | null>(null)
-  const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [userModalOpen, setUserModalOpen] = useState(false)
   const [passModalOpen, setPassModalOpen] = useState(false)
@@ -25,7 +27,28 @@ export default function PersonalizacionScreen() {
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
 
+  const {
+    data: snapshot,
+    isInitialLoading,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "personalizacion",
+    params: { userId: user?.id ?? "" },
+    tags: ["admin"],
+    loader: () => (user ? loadPersonalizacionData(user.id) : Promise.resolve({ allowedUsers: [], userRole: null })),
+    enabled: Boolean(user?.id),
+    errorMessage: "No se pudo cargar la configuración de usuarios.",
+  })
+
+  const allowedUsers = snapshot?.allowedUsers ?? EMPTY_USERS
+  const userRole: UserRole | null = snapshot?.userRole ?? null
+
   const isAdmin = userRole?.role === "admin"
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   const isLastAdmin = async (userId: string) => {
     const targetRole = await getUserRole(userId)
@@ -38,24 +61,6 @@ export default function PersonalizacionScreen() {
     )
     return activeAdminIds.size === 1 && activeAdminIds.has(userId)
   }
-
-  const load = useCallback(async () => {
-    if (!user) {
-      setLoading(false)
-      return
-    }
-    try {
-      const [users, role] = await Promise.all([getAllowedUsers(), getUserRole(user.id)])
-      setAllowedUsers(users)
-      setUserRole(role)
-    } catch (error) {
-      console.error("[KellyCash][Mobile][Personalizacion] load failed", error)
-    } finally {
-      setLoading(false)
-    }
-  }, [user])
-
-  useEffect(() => { void (async () => { await load() })() }, [load])
 
   const toggleActive = async (au: AllowedUser) => {
     await updateAllowedUser(au.id, { active: !au.active })
@@ -110,11 +115,7 @@ export default function PersonalizacionScreen() {
     finally { setSubmitting(false) }
   }
 
-  if (loading) return (
-    <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-      <ActivityIndicator size="large" color="#4f46e5" />
-    </View>
-  )
+  if (isInitialLoading) return <ListSkeleton topInset={insets.top} />
 
   return (
     <View className="flex-1 bg-[#f8fafc]" style={{ paddingTop: insets.top + 12 }}>
@@ -124,6 +125,11 @@ export default function PersonalizacionScreen() {
       </View>
 
       <ScrollView className="flex-1 px-4">
+        {loadError ? (
+          <View className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+            <Text className="text-[11px] text-rose-700">{loadError}</Text>
+          </View>
+        ) : null}
         {/* Language & Currency */}
         <View className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-3">
           <View className="px-4 py-3 border-b border-slate-100">

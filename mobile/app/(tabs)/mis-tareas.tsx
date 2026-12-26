@@ -41,14 +41,18 @@ import {
   createTaskCategory,
   deleteTask,
   deleteTaskCategory,
-  getTaskCategories,
-  getTasks,
   setTaskStatus,
   updateTask,
   updateTaskCategory,
   type TaskDraft,
 } from "@/services/api"
+import { loadMisTareasData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import type { Task, TaskCategory, TaskPriority, TaskStatus } from "@/types/database"
+
+const EMPTY_TASKS: Task[] = []
+const EMPTY_CATEGORIES: TaskCategory[] = []
 
 const STATUS_ORDER: TaskStatus[] = ["pending", "in_progress", "done"]
 const PRIORITY_ORDER: TaskPriority[] = ["high", "medium", "low"]
@@ -203,11 +207,6 @@ export default function MisTareasScreen() {
   const { accion, t: accionNonce } = useLocalSearchParams<{ accion?: string; t?: string }>()
   const handledActionRef = useRef<string | null>(null)
 
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [categories, setCategories] = useState<TaskCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const [search, setSearch] = useState("")
@@ -230,26 +229,25 @@ export default function MisTareasScreen() {
   const [catName, setCatName] = useState("")
   const [editingCat, setEditingCat] = useState<TaskCategory | null>(null)
 
-  const load = useCallback(async () => {
-    try {
-      setLoadError(null)
-      const [taskRows, categoryRows] = await Promise.all([getTasks(), getTaskCategories()])
-      setTasks(taskRows)
-      setCategories(categoryRows)
-    } catch (error) {
-      console.error("[KellyCash][Mobile][MisTareas] load failed", error)
-      setLoadError("No se pudieron cargar las tareas. Revisa la sesión y la configuración de Supabase.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "mis-tareas",
+    tags: ["tasks"],
+    loader: loadMisTareasData,
+    errorMessage: "No se pudieron cargar las tareas. Revisa la sesión y la configuración de Supabase.",
+  })
 
-  useEffect(() => {
-    void (async () => {
-      await load()
-    })()
-  }, [load])
+  const tasks = snapshot?.tasks ?? EMPTY_TASKS
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   useRealtimeSubscription("tasks", () => load(), () => load(), () => load())
   useRealtimeSubscription("task_categories", () => load(), () => load(), () => load())
@@ -385,13 +383,12 @@ export default function MisTareasScreen() {
     setSubmitting(true)
     try {
       if (editing) {
-        const updated = await updateTask(editing.id, draft)
-        setTasks((prev) => prev.map((task) => (task.id === updated.id ? { ...task, ...updated } : task)))
+        await updateTask(editing.id, draft)
       } else {
-        const created = await createTask(draft)
-        setTasks((prev) => [created, ...prev])
+        await createTask(draft)
       }
       setModalOpen(false)
+      load()
     } catch {
       Alert.alert(dictionary.common.error, "No se pudo guardar la tarea.")
     } finally {
@@ -403,8 +400,8 @@ export default function MisTareasScreen() {
     const next: TaskStatus =
       task.status === "pending" ? "in_progress" : task.status === "in_progress" ? "done" : "pending"
     try {
-      const updated = await setTaskStatus(task.id, next)
-      setTasks((prev) => prev.map((item) => (item.id === task.id ? { ...item, ...updated } : item)))
+      await setTaskStatus(task.id, next)
+      load()
     } catch {
       Alert.alert(dictionary.common.error, "No se pudo actualizar el estado.")
     }
@@ -419,7 +416,7 @@ export default function MisTareasScreen() {
         onPress: async () => {
           try {
             await deleteTask(task.id)
-            setTasks((prev) => prev.filter((item) => item.id !== task.id))
+            load()
           } catch {
             Alert.alert(dictionary.common.error, "No se pudo eliminar la tarea.")
           }
@@ -439,14 +436,13 @@ export default function MisTareasScreen() {
     setSubmitting(true)
     try {
       if (editingCat) {
-        const updated = await updateTaskCategory(editingCat.id, { name: catName.trim() })
-        setCategories((prev) => prev.map((cat) => (cat.id === updated.id ? updated : cat)))
+        await updateTaskCategory(editingCat.id, { name: catName.trim() })
       } else {
-        const created = await createTaskCategory({ name: catName.trim() })
-        setCategories((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)))
+        await createTaskCategory({ name: catName.trim() })
       }
       setCatName("")
       setEditingCat(null)
+      load()
     } catch {
       Alert.alert(dictionary.common.error, "No se pudo guardar la categoría.")
     } finally {
@@ -463,13 +459,10 @@ export default function MisTareasScreen() {
         onPress: async () => {
           try {
             await deleteTaskCategory(cat.id)
-            setCategories((prev) => prev.filter((item) => item.id !== cat.id))
-            setTasks((prev) =>
-              prev.map((task) => (task.category_id === cat.id ? { ...task, category_id: null } : task))
-            )
             setCategoryFilter((prev) => (prev === cat.id ? "all" : prev))
             setCategoryId((prev) => (prev === cat.id ? "" : prev))
             setEditingCat((prev) => (prev?.id === cat.id ? null : prev))
+            load()
           } catch (error) {
             Alert.alert(
               dictionary.common.error,
@@ -541,12 +534,8 @@ export default function MisTareasScreen() {
     )
   }
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-[#f8fafc] items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   return (
@@ -632,10 +621,9 @@ export default function MisTareasScreen() {
         className="flex-1 px-4"
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={isRefreshing}
             onRefresh={() => {
-              setRefreshing(true)
-              void load()
+              void refresh(true)
             }}
             tintColor="#4f46e5"
           />

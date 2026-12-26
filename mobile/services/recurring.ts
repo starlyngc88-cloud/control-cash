@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import { invalidateCache } from "@/lib/queryCache"
 import { todayString } from "@/utils/format"
 import { addMonthsToDateString, recurrenceMonths } from "@/lib/recurring"
 import type {
@@ -46,6 +47,7 @@ export async function createRecurringCommitment(
     .single()
 
   if (error) throw error
+  await invalidateCache(["recurring"])
   return data as RecurringCommitment
 }
 
@@ -72,12 +74,14 @@ export async function updateRecurringCommitment(
     .single()
 
   if (error) throw error
+  await invalidateCache(["recurring"])
   return data as RecurringCommitment
 }
 
 export async function deleteRecurringCommitment(id: string): Promise<void> {
   const { error } = await supabase.from("recurring_commitments").delete().eq("id", id)
   if (error) throw error
+  await invalidateCache(["recurring"])
 }
 
 export async function setRecurringCommitmentStatus(
@@ -92,6 +96,7 @@ export async function setRecurringCommitmentStatus(
     .single()
 
   if (error) throw error
+  await invalidateCache(["recurring"])
   return data as RecurringCommitment
 }
 
@@ -121,6 +126,7 @@ export async function markRecurringCommitmentPaid(
       .single()
 
     if (error) throw error
+    await invalidateCache(["recurring"])
     return data as RecurringCommitment
   }
 
@@ -140,6 +146,7 @@ export async function markRecurringCommitmentPaid(
     .single()
 
   if (error) throw error
+  await invalidateCache(["recurring"])
   return data as RecurringCommitment
 }
 
@@ -163,5 +170,6 @@ export async function createRecurringCommitmentCategory(input: {
     .single()
 
   if (error) throw error
+  await invalidateCache(["recurring"])
   return data as RecurringCommitmentCategoryItem
 }

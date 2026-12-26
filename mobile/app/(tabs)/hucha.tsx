@@ -1,29 +1,30 @@
-import { useEffect, useState, useCallback, useMemo } from "react"
+import { useState, useCallback, useMemo } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
-import { getSavings, createSaving, updateSaving, deleteSaving, createSavingMovement, getSavingsDashboard, getSavingCategories, createSavingCategory, updateSavingCategory, deleteSavingCategory, getFutureExpenses, getPeople, completeFutureExpenseBySaving, type SavingWithRelations } from "@/services/api"
+import { createSaving, updateSaving, deleteSaving, createSavingMovement, createSavingCategory, updateSavingCategory, deleteSavingCategory, completeFutureExpenseBySaving, type SavingWithRelations } from "@/services/api"
+import { loadHuchaData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { Plus, PiggyBank, Pencil, Trash2, ArrowDownCircle, ArrowUpCircle, Search, X, CheckCircle2, ChevronDown, ChevronRight, List } from "lucide-react-native"
 import type { FutureExpense, Person, SavingCategory } from "@/types/database"
 
+const EMPTY_SAVINGS: SavingWithRelations[] = []
+const EMPTY_CATEGORIES: SavingCategory[] = []
+const EMPTY_FUTURE: FutureExpense[] = []
+const EMPTY_PEOPLE: Person[] = []
+
 export default function HuchaScreen() {
   const insets = useSafeAreaInsets()
   const { person: authPerson } = useAuth()
-  const [savings, setSavings] = useState<SavingWithRelations[]>([])
-  const [categories, setCategories] = useState<SavingCategory[]>([])
-  const [movementsCount, setMovementsCount] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [savingModalOpen, setSavingModalOpen] = useState(false)
   const [movementModalOpen, setMovementModalOpen] = useState(false)
   const [editing, setEditing] = useState<SavingWithRelations | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [movementSavingId, setMovementSavingId] = useState<string | null>(null)
   const [search, setSearch] = useState("")
-  const [futureExpenses, setFutureExpenses] = useState<FutureExpense[]>([])
-  const [people, setPeople] = useState<Person[]>([])
   const [completeModalOpen, setCompleteModalOpen] = useState(false)
   const [completeSavingId, setCompleteSavingId] = useState<string | null>(null)
   const [completePersonId, setCompletePersonId] = useState("")
@@ -44,27 +45,31 @@ export default function HuchaScreen() {
   const [movAmount, setMovAmount] = useState("")
   const [movNotes, setMovNotes] = useState("")
 
-  const load = useCallback(async () => {
-    const [s, d, cats, fes, p] = await Promise.all([
-      getSavings(),
-      getSavingsDashboard().catch(() => ({ totalAhorrado: 0, numHuchas: 0, recentMovements: [] })),
-      getSavingCategories().catch(() => [] as SavingCategory[]),
-      getFutureExpenses().catch(() => [] as FutureExpense[]),
-      getPeople().catch(() => [] as Person[]),
-    ])
-    setSavings(s)
-    setMovementsCount(d.recentMovements.length)
-    setCategories(cats)
-    setFutureExpenses(fes)
-    setPeople(p)
-    setLoading(false)
-    setRefreshing(false)
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "hucha",
+    tags: ["savings", "future", "people"],
+    loader: loadHuchaData,
+    errorMessage: "No se pudo cargar la hucha.",
+  })
 
-  useEffect(() => {
-    void (async () => { await load() })()
-  }, [load])
+  const savings = snapshot?.savings ?? EMPTY_SAVINGS
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+  const movementsCount = snapshot?.movementsCount ?? 0
+  const futureExpenses = snapshot?.futureExpenses ?? EMPTY_FUTURE
+  const people = snapshot?.people ?? EMPTY_PEOPLE
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
+
   useRealtimeSubscription("savings", () => load(), () => load(), () => load())
+  useRealtimeSubscription("future_expenses", () => load(), () => load(), () => load())
 
   const openNew = () => {
     setEditing(null); setName(""); setDescription(""); setTargetAmount(""); setSavingCategoryId(""); setSavingModalOpen(true)
@@ -110,8 +115,7 @@ export default function HuchaScreen() {
         await createSavingCategory({ name: catManagerName.trim() })
       }
       setCatManagerOpen(false); setCatManagerName(""); setEditingCat(null)
-      const cats = await getSavingCategories()
-      setCategories(cats)
+      load()
     } catch { Alert.alert("Error", "No se pudo guardar la categoría.") }
     finally { setSubmitting(false) }
   }
@@ -128,8 +132,6 @@ export default function HuchaScreen() {
     try {
       await deleteSavingCategory(catDeleteTarget.id)
       setCatDeleteTarget(null); setCatDeleteSavings([])
-      const cats = await getSavingCategories()
-      setCategories(cats)
       if (savingCategoryId === catDeleteTarget.id) setSavingCategoryId("")
       load()
     } catch { Alert.alert("Error", "No se pudo eliminar la categoría.") }
@@ -210,12 +212,8 @@ export default function HuchaScreen() {
   const allExpanded = [...grouped.keys()].length > 0 && [...grouped.keys()].every((k) => expandedCats.has(k))
   const hasItems = savings.length > 0 || categories.length > 0
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   const renderSavingCard = (s: SavingWithRelations) => {
@@ -283,6 +281,12 @@ export default function HuchaScreen() {
         </TouchableOpacity>
       </View>
 
+      {loadError ? (
+        <View className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+          <Text className="text-[11px] text-rose-700">{loadError}</Text>
+        </View>
+      ) : null}
+
       {categories.length === 0 ? (
         <TouchableOpacity onPress={openCatManager} className="mx-4 mb-3 flex-row items-center gap-1.5">
           <List size={12} color="#4f46e5" /><Text className="text-xs font-medium text-indigo-600">Nueva categoría</Text>
@@ -312,7 +316,7 @@ export default function HuchaScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}>
+      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}>
         {!hasItems ? (
           <View className="bg-white rounded-xl p-5 border border-slate-100 shadow-sm items-center">
             <PiggyBank size={32} color="#cbd5e1" />

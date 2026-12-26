@@ -3,15 +3,19 @@ import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpa
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { getExpenses, getPeople, getExpenseCategories, getBudgetCategoriesForMonth, createExpense, updateExpense, deleteExpense, createExpenseCategory, updateExpenseCategory, deleteExpenseCategory, getSavings, updateBudgetCategory, deleteBudgetCategory, getMovementsByBudgetCategory, findOrCreateWalletCategory, getIncomes, deleteIncome, type ExpenseWithRelations, type BudgetCategoryWithTemplate, type IncomeWithRelations } from "@/services/api"
+import { createExpense, updateExpense, deleteExpense, createExpenseCategory, updateExpenseCategory, deleteExpenseCategory, updateBudgetCategory, deleteBudgetCategory, getMovementsByBudgetCategory, findOrCreateWalletCategory, deleteIncome, type ExpenseWithRelations, type BudgetCategoryWithTemplate, type IncomeWithRelations } from "@/services/api"
+import type { SavingWithRelations } from "@/services/api"
 import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
+import { loadGastosData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { useLanguage, CURRENCY_CONFIG } from "@/i18n"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
 import DateFilter from "@/components/DateFilter"
 import DatePickerModal from "@/components/DatePickerModal"
 import { Plus, Trash2, Pencil, Search, X, Calendar, ChevronDown, ChevronRight, ArrowUpCircle, ArrowDownLeft, TrendingUp, List, CreditCard, Bell, BellOff, History } from "lucide-react-native"
-import type { Person, ExpenseCategory, ExpenseCategoryTab, Saving } from "@/types/database"
+import type { Person, ExpenseCategory, ExpenseCategoryTab } from "@/types/database"
 
 type BudgetTreeNode = {
   id: string
@@ -20,20 +24,18 @@ type BudgetTreeNode = {
   items: ExpenseWithRelations[]
 }
 
+const EMPTY_EXPENSES: ExpenseWithRelations[] = []
+const EMPTY_INCOMES: IncomeWithRelations[] = []
+const EMPTY_PEOPLE: Person[] = []
+const EMPTY_CATEGORIES: ExpenseCategory[] = []
+const EMPTY_BUDGET_CATEGORIES: BudgetCategoryWithTemplate[] = []
+const EMPTY_SAVINGS: SavingWithRelations[] = []
+
 export default function GastosScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { person: authPerson } = useAuth()
   const { currency } = useLanguage()
-  const [expenses, setExpenses] = useState<ExpenseWithRelations[]>([])
-  const [incomes, setIncomes] = useState<IncomeWithRelations[]>([])
-  const [people, setPeople] = useState<Person[]>([])
-  const [categories, setCategories] = useState<ExpenseCategory[]>([])
-  const [budgetCategories, setBudgetCategories] = useState<BudgetCategoryWithTemplate[]>([])
-  const [savings, setSavings] = useState<Saving[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState("")
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<ExpenseWithRelations | null>(null)
@@ -85,6 +87,34 @@ export default function GastosScreen() {
 
   const { hucha: huchaParam, accion, t: accionNonce } = useLocalSearchParams<{ hucha?: string; accion?: string; t?: string }>()
 
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "gastos",
+    params: { months },
+    tags: ["expenses", "incomes", "savings", "budgets", "people", "categories"],
+    loader: () => loadGastosData({ months }),
+    errorMessage: "No se pudieron cargar los gastos. Revisa la sesion y la configuracion de Supabase.",
+  })
+
+  const expenses = snapshot?.expenses ?? EMPTY_EXPENSES
+  const incomes = snapshot?.incomes ?? EMPTY_INCOMES
+  const people = snapshot?.people ?? EMPTY_PEOPLE
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+  const budgetCategories = snapshot?.budgetCategories ?? EMPTY_BUDGET_CATEGORIES
+  const savings = snapshot?.savings ?? EMPTY_SAVINGS
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
+
+  useRealtimeSubscription("expenses", () => load(), () => load(), () => load())
+  useRealtimeSubscription("income", () => load(), () => load(), () => load())
+
   useEffect(() => {
     if (view !== "wallet") return
     let mounted = true
@@ -117,44 +147,6 @@ export default function GastosScreen() {
       return () => clearTimeout(timer)
     }
   }, [huchaParam, savings])
-
-  const load = useCallback(async () => {
-    try {
-      setLoadError(null)
-      const startDate = sorted.length > 0 ? `${sorted[0]}-01` : undefined
-      const endDate = sorted.length > 0 ? (() => {
-        const [y, m] = sorted[sorted.length - 1].split("-").map(Number)
-        return `${y}-${String(m).padStart(2, "0")}-${new Date(y, m, 0).getDate().toString().padStart(2, "0")}`
-      })() : undefined
-      const [exp, inc, p, cats, bCats, sav] = await Promise.all([
-        getExpenses({ startDate, endDate }),
-        getIncomes({ startDate, endDate }),
-        getPeople(),
-        getExpenseCategories(),
-        activeMonth ? getBudgetCategoriesForMonth(activeMonth) : Promise.resolve([]),
-        getSavings(),
-      ])
-      setExpenses(exp)
-      setIncomes(inc)
-      setPeople(p)
-      setCategories(cats)
-      setBudgetCategories(bCats)
-      setSavings(sav)
-    } catch (error) {
-      console.error("[KellyCash][Mobile][Gastos] load failed", error)
-      setLoadError("No se pudieron cargar los gastos. Revisa la sesión y la configuración de Supabase.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [sorted, activeMonth])
-
-  useEffect(() => {
-    void (async () => { await load() })()
-  }, [load])
-
-  useRealtimeSubscription("expenses", () => load(), () => load(), () => load())
-  useRealtimeSubscription("income", () => load(), () => load(), () => load())
 
   const openNew = () => {
     setEditing(null)
@@ -307,8 +299,7 @@ export default function GastosScreen() {
       }
       setCatManagerOpen(false)
       setCatSelectionPending(false)
-      const cats = await getExpenseCategories()
-      setCategories(cats)
+      await refresh(false)
     } catch { Alert.alert("Error", "No se pudo guardar la categoría.") }
     finally { setSubmitting(false) }
   }
@@ -327,10 +318,8 @@ export default function GastosScreen() {
       await deleteExpenseCategory(catDeleteTarget.id)
       setCatDeleteTarget(null)
       setCatDeleteExpenses([])
-      const cats = await getExpenseCategories()
-      setCategories(cats)
       if (categoryId === catDeleteTarget.id) setCategoryId("")
-      load()
+      await refresh(false)
     } catch { Alert.alert("Error", "No se pudo eliminar.") }
     finally { setSubmitting(false) }
   }
@@ -522,12 +511,8 @@ export default function GastosScreen() {
     ? budgetParentIds.size > 0 && [...budgetParentIds].every((id) => expandedCats.has(id))
     : [...grouped.keys()].length > 0 && [...grouped.keys()].every((k) => expandedCats.has(k))
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   const renderRow = (exp: ExpenseWithRelations) => (
@@ -614,7 +599,7 @@ export default function GastosScreen() {
 
       <ScrollView
         className="flex-1 px-4"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}
       >
         <View className="flex-row gap-1 mb-3 border-b border-slate-200">
           {([["categoria", "Categoría"], ["disponible", "Disponible"], ["hucha", "Hucha"], ["wallet", "Wallet"]] as [ExpenseCategoryTab, string][]).map(([key, label]) => (

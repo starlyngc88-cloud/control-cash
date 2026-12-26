@@ -17,13 +17,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useFocusEffect, useRouter } from "expo-router"
 import { Plus, X, Pencil, Trash2, CalendarClock, CheckCircle2, RefreshCw, Pause, Play } from "lucide-react-native"
 import {
-  getRecurringCommitments,
   createRecurringCommitment,
   updateRecurringCommitment,
   deleteRecurringCommitment,
   markRecurringCommitmentPaid,
   setRecurringCommitmentStatus,
 } from "@/services/recurring"
+import { loadRecurringCommitmentsData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency, todayString } from "@/utils/format"
 import {
   RECURRING_FREQUENCIES,
@@ -74,12 +76,11 @@ const emptyDraft = (): Draft => ({
   contribution_frequency: "monthly",
 })
 
+const EMPTY_RECURRING: RecurringCommitment[] = []
+
 export default function CompromisosRecurrentesScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const [items, setItems] = useState<RecurringCommitment[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -90,21 +91,28 @@ export default function CompromisosRecurrentesScreen() {
   const [payDate, setPayDate] = useState(todayString())
   const [renew, setRenew] = useState(true)
 
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "compromisos-recurrentes",
+    tags: ["recurring"],
+    loader: loadRecurringCommitmentsData,
+    errorMessage: "No se pudieron cargar los compromisos recurrentes.",
+  })
+
+  const items = snapshot?.items ?? EMPTY_RECURRING
+
   const load = useCallback(async () => {
-    try {
-      const rows = await getRecurringCommitments()
-      setItems(rows)
-    } catch (err) {
-      console.error("[KellyCash][Mobile][Recurring] load failed", err)
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [])
+    await refresh(false)
+  }, [refresh])
 
   useFocusEffect(
     useCallback(() => {
-      load()
+      void load()
     }, [load])
   )
 
@@ -235,12 +243,8 @@ export default function CompromisosRecurrentesScreen() {
     }
   }
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-[#f8fafc] items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   const active = items.filter((c) => c.status === "active")
@@ -263,6 +267,12 @@ export default function CompromisosRecurrentesScreen() {
         </TouchableOpacity>
       </View>
 
+      {loadError ? (
+        <View className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+          <Text className="text-[11px] text-rose-700">{loadError}</Text>
+        </View>
+      ) : null}
+
       <View className="flex-row gap-2 mx-4 mb-3">
         <View className="flex-1 bg-white rounded-xl p-3 border border-slate-100 shadow-sm">
           <Text className="text-[10px] font-medium text-slate-500 mb-0.5">Provisión mensual</Text>
@@ -280,10 +290,9 @@ export default function CompromisosRecurrentesScreen() {
         className="flex-1 px-4"
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={isRefreshing}
             onRefresh={() => {
-              setRefreshing(true)
-              load()
+              void refresh(true)
             }}
             tintColor="#4f46e5"
           />

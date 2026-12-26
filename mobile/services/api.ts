@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, supabase } from "@/lib/supabase"
+import { invalidateCache } from "@/lib/queryCache"
 import type { Person, ExpenseCategory, IncomeCategory, DashboardData, YearlyMonth, BudgetTemplate, BudgetCategory, MonthlyBudget, FutureExpenseCategory, FutureExpense, Commitment, CommitmentPayment, AllowedUser, Expense, Income, Saving, SavingMovement, SavingCategory, CashflowGranularity, CashflowPoint, CategoryCashflowItem, ExpenseCategoryTab, SavingsDashboard, Task, TaskCategory, TaskStatus, TaskPriority } from "@/types/database"
 import { detectAntExpenses, type AntExpenseRecord } from "@/lib/ant-expenses"
 import {
@@ -88,13 +89,19 @@ export async function getPeople(): Promise<Person[]> {
   return data ?? []
 }
 export async function createPerson(input: { name: string }) {
-  return supabase.from("people").insert(input).select().single()
+  const result = await supabase.from("people").insert(input).select().single()
+  if (!result.error) await invalidateCache(["people"])
+  return result
 }
 export async function updatePerson(id: string, input: { name: string }) {
-  return supabase.from("people").update(input).eq("id", id)
+  const result = await supabase.from("people").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["people"])
+  return result
 }
 export async function deletePerson(id: string) {
-  return supabase.from("people").delete().eq("id", id)
+  const result = await supabase.from("people").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["people"])
+  return result
 }
 
 export async function getPersonForUser(userId: string): Promise<Person | null> {
@@ -235,6 +242,7 @@ export async function createExpense(data: Partial<Expense>) {
       expense_id: (exp as Expense).id,
     })
   }
+  await invalidateCache(["expenses", "budgets", "savings"])
   return exp
 }
 export async function updateExpense(id: string, data: Partial<Expense>) {
@@ -283,6 +291,7 @@ export async function updateExpense(id: string, data: Partial<Expense>) {
       movement_date: data.date ?? new Date().toISOString().split("T")[0],
     })
   }
+  await invalidateCache(["expenses", "budgets", "savings"])
 }
 export async function deleteExpense(id: string) {
   const { data: prev } = await supabase.from("expenses").select("saving_id, amount, description").eq("id", id).single()
@@ -303,6 +312,7 @@ export async function deleteExpense(id: string) {
       movement_date: new Date().toISOString().split("T")[0],
     })
   }
+  await invalidateCache(["expenses", "budgets", "savings"])
 }
 
 export async function getIncomes(opts?: { startDate?: string; endDate?: string }): Promise<IncomeWithRelations[]> {
@@ -326,13 +336,19 @@ export async function getIncomes(opts?: { startDate?: string; endDate?: string }
   return raw.map((inc: Income & { income_categories: Pick<IncomeCategory, "name"> | null }): IncomeWithRelations => ({ ...inc, people: peopleMap.get(inc.person_id) ?? null }))
 }
 export async function createIncome(data: Partial<Income>) {
-  return supabase.from("income").insert(data).select().single()
+  const result = await supabase.from("income").insert(data).select().single()
+  if (!result.error) await invalidateCache(["incomes", "budgets"])
+  return result
 }
 export async function updateIncome(id: string, data: Partial<Income>) {
-  return supabase.from("income").update(data).eq("id", id)
+  const result = await supabase.from("income").update(data).eq("id", id)
+  if (!result.error) await invalidateCache(["incomes", "budgets"])
+  return result
 }
 export async function deleteIncome(id: string) {
-  return supabase.from("income").delete().eq("id", id)
+  const result = await supabase.from("income").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["incomes", "budgets"])
+  return result
 }
 
 export async function getExpenseCategories(): Promise<ExpenseCategory[]> {
@@ -340,14 +356,20 @@ export async function getExpenseCategories(): Promise<ExpenseCategory[]> {
   return data ?? []
 }
 export async function createExpenseCategory(input: { name: string; tab?: ExpenseCategoryTab | null }) {
-  return supabase.from("expense_categories").insert(input).select().single()
+  const result = await supabase.from("expense_categories").insert(input).select().single()
+  if (!result.error) await invalidateCache(["categories", "expenses"])
+  return result
 }
 export async function updateExpenseCategory(id: string, input: { name: string; tab?: ExpenseCategoryTab | null }) {
-  return supabase.from("expense_categories").update(input).eq("id", id)
+  const result = await supabase.from("expense_categories").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["categories", "expenses"])
+  return result
 }
 export async function deleteExpenseCategory(id: string) {
   await supabase.from("expenses").update({ expense_category_id: null }).eq("expense_category_id", id)
-  return supabase.from("expense_categories").delete().eq("id", id)
+  const result = await supabase.from("expense_categories").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["categories", "expenses"])
+  return result
 }
 
 export async function getIncomeCategories(): Promise<IncomeCategory[]> {
@@ -355,14 +377,20 @@ export async function getIncomeCategories(): Promise<IncomeCategory[]> {
   return data ?? []
 }
 export async function createIncomeCategory(input: { name: string }) {
-  return supabase.from("income_categories").insert(input).select().single()
+  const result = await supabase.from("income_categories").insert(input).select().single()
+  if (!result.error) await invalidateCache(["categories", "incomes"])
+  return result
 }
 export async function updateIncomeCategory(id: string, input: { name: string }) {
-  return supabase.from("income_categories").update(input).eq("id", id)
+  const result = await supabase.from("income_categories").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["categories", "incomes"])
+  return result
 }
 export async function deleteIncomeCategory(id: string) {
   await supabase.from("income").update({ category_id: null }).eq("category_id", id)
-  return supabase.from("income_categories").delete().eq("id", id)
+  const result = await supabase.from("income_categories").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["categories", "incomes"])
+  return result
 }
 
 export async function getDashboardData(months: string[]): Promise<DashboardData | null> {
@@ -569,13 +597,19 @@ export async function getSavings(): Promise<SavingWithRelations[]> {
   return (data ?? []) as SavingWithRelations[]
 }
 export async function createSaving(data: Partial<Saving>) {
-  return supabase.from("savings").insert(data).select().single()
+  const result = await supabase.from("savings").insert(data).select().single()
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 export async function updateSaving(id: string, data: Partial<Saving>) {
-  return supabase.from("savings").update(data).eq("id", id)
+  const result = await supabase.from("savings").update(data).eq("id", id)
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 export async function deleteSaving(id: string) {
-  return supabase.from("savings").delete().eq("id", id)
+  const result = await supabase.from("savings").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 
 export async function createSavingMovement(data: Partial<SavingMovement>) {
@@ -586,6 +620,7 @@ export async function createSavingMovement(data: Partial<SavingMovement>) {
   const newAmount = Math.max(0, Number(saving?.current_amount ?? 0) + amountChange)
   const { error: updateError } = await supabase.from("savings").update({ current_amount: newAmount }).eq("id", data.saving_id)
   if (updateError) throw updateError
+  await invalidateCache(["savings"])
   return mov
 }
 export async function getSavingMovements(savingId: string): Promise<SavingMovement[]> {
@@ -618,16 +653,22 @@ export async function getSavingCategories(): Promise<SavingCategory[]> {
   return data ?? []
 }
 export async function createSavingCategory(input: { name: string }) {
-  return supabase.from("saving_categories").insert(input).select().single()
+  const result = await supabase.from("saving_categories").insert(input).select().single()
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 export async function updateSavingCategory(id: string, input: { name: string }) {
-  return supabase.from("saving_categories").update(input).eq("id", id)
+  const result = await supabase.from("saving_categories").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 export async function deleteSavingCategory(id: string) {
   const { data: savs } = await supabase.from("savings").select("id").eq("category_id", id)
   const ids = (savs ?? []).map((s: Pick<Saving, "id">) => s.id)
   if (ids.length > 0) await supabase.from("savings").delete().in("id", ids)
-  return supabase.from("saving_categories").delete().eq("id", id)
+  const result = await supabase.from("saving_categories").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["savings"])
+  return result
 }
 
 export async function getFutureExpenseCategories(): Promise<FutureExpenseCategory[]> {
@@ -635,14 +676,20 @@ export async function getFutureExpenseCategories(): Promise<FutureExpenseCategor
   return data ?? []
 }
 export async function createFutureExpenseCategory(input: { name: string }) {
-  return supabase.from("future_expense_categories").insert(input).select().single()
+  const result = await supabase.from("future_expense_categories").insert(input).select().single()
+  if (!result.error) await invalidateCache(["future"])
+  return result
 }
 export async function updateFutureExpenseCategory(id: string, input: { name: string }) {
-  return supabase.from("future_expense_categories").update(input).eq("id", id)
+  const result = await supabase.from("future_expense_categories").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["future"])
+  return result
 }
 export async function deleteFutureExpenseCategory(id: string) {
   await supabase.from("future_expenses").update({ category_id: null }).eq("category_id", id)
-  return supabase.from("future_expense_categories").delete().eq("id", id)
+  const result = await supabase.from("future_expense_categories").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["future"])
+  return result
 }
 
 export async function getFutureExpenses(): Promise<FutureExpenseWithRelations[]> {
@@ -652,6 +699,7 @@ export async function getFutureExpenses(): Promise<FutureExpenseWithRelations[]>
 export async function createFutureExpense(data: Partial<FutureExpense>) {
   const result = await supabase.from("future_expenses").insert({ ...data, saving_id: data.saving_id ?? null }).select("*, future_expense_categories(name), savings(id, name, current_amount)").single()
   if (result.error) throw result.error
+  await invalidateCache(["future"])
   return result.data as FutureExpenseWithRelations
 }
 export async function updateFutureExpense(id: string, data: Partial<FutureExpense>) {
@@ -659,6 +707,7 @@ export async function updateFutureExpense(id: string, data: Partial<FutureExpens
   const finalSavingId = data.saving_id ?? existing?.saving_id ?? null
   const result = await supabase.from("future_expenses").update({ ...data, saving_id: finalSavingId }).eq("id", id)
   if (result.error) throw result.error
+  await invalidateCache(["future"])
   return result
 }
 export async function deleteFutureExpense(id: string) {
@@ -669,10 +718,13 @@ export async function deleteFutureExpense(id: string) {
     await supabase.from("saving_movements").delete().eq("saving_id", existing.saving_id)
     await supabase.from("savings").delete().eq("id", existing.saving_id)
   }
+  await invalidateCache(existing?.saving_id ? ["future", "savings"] : ["future"])
   return result
 }
 export async function updateFutureExpenseStatus(id: string, status: "planned" | "completed" | "cancelled") {
-  return supabase.from("future_expenses").update({ status }).eq("id", id)
+  const result = await supabase.from("future_expenses").update({ status }).eq("id", id)
+  if (!result.error) await invalidateCache(["future"])
+  return result
 }
 export async function getFutureExpenseBySaving(savingId: string): Promise<FutureExpense | null> {
   const { data } = await supabase.from("future_expenses").select("*, savings(id, name, current_amount)").eq("saving_id", savingId).maybeSingle()
@@ -701,6 +753,7 @@ export async function completeFutureExpense(id: string, personId: string): Promi
   })
   const { error } = await supabase.from("future_expenses").update({ status: "completed" }).eq("id", id)
   if (error) throw error
+  await invalidateCache(["future", "savings", "incomes"])
 }
 export async function completeFutureExpenseBySaving(savingId: string, personId: string): Promise<void> {
   const fe = await getFutureExpenseBySaving(savingId)
@@ -713,13 +766,19 @@ export async function getCommitments(): Promise<CommitmentWithRelations[]> {
   return (data ?? []) as CommitmentWithRelations[]
 }
 export async function createCommitment(data: Partial<Commitment>) {
-  return supabase.from("commitments").insert(data).select().single()
+  const result = await supabase.from("commitments").insert(data).select().single()
+  if (!result.error) await invalidateCache(["commitments"])
+  return result
 }
 export async function updateCommitment(id: string, data: Partial<Commitment>) {
-  return supabase.from("commitments").update(data).eq("id", id)
+  const result = await supabase.from("commitments").update(data).eq("id", id)
+  if (!result.error) await invalidateCache(["commitments"])
+  return result
 }
 export async function deleteCommitment(id: string) {
-  return supabase.from("commitments").delete().eq("id", id)
+  const result = await supabase.from("commitments").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["commitments"])
+  return result
 }
 
 export async function getCommitmentPayments(commitmentId?: string): Promise<CommitmentPayment[]> {
@@ -736,6 +795,7 @@ export async function createCommitmentPayment(data: Partial<CommitmentPayment>) 
     const newBalance = Math.max(0, Number(comm?.current_balance ?? 0) - Number(data.capital_amount))
     await supabase.from("commitments").update({ current_balance: newBalance }).eq("id", data.commitment_id)
   }
+  await invalidateCache(["commitments"])
   return payment
 }
 
@@ -753,6 +813,7 @@ export async function updateCommitmentPayment(id: string, data: Partial<Commitme
   }
   const { data: payment, error } = await supabase.from("commitment_payments").update(data).eq("id", id).select().single()
   if (error) throw error
+  await invalidateCache(["commitments"])
   return payment
 }
 
@@ -765,6 +826,7 @@ export async function deleteCommitmentPayment(id: string) {
   }
   const { error } = await supabase.from("commitment_payments").delete().eq("id", id)
   if (error) throw error
+  await invalidateCache(["commitments"])
 }
 
 export async function getBudgetTemplates(): Promise<BudgetTemplate[]> {
@@ -772,10 +834,14 @@ export async function getBudgetTemplates(): Promise<BudgetTemplate[]> {
   return data ?? []
 }
 export async function createBudgetTemplate(name: string) {
-  return supabase.from("budget_templates").insert({ name }).select().single()
+  const result = await supabase.from("budget_templates").insert({ name }).select().single()
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 export async function deleteBudgetTemplate(id: string) {
-  return supabase.from("budget_templates").delete().eq("id", id)
+  const result = await supabase.from("budget_templates").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 
 export async function getBudgetCategories(templateId: string): Promise<BudgetCategory[]> {
@@ -823,16 +889,24 @@ export async function getAllBudgetCategories(): Promise<BudgetCategoryWithTempla
   return (data ?? []) as BudgetCategoryWithTemplate[]
 }
 export async function createBudgetCategory(data: Partial<BudgetCategory>) {
-  return supabase.from("budget_categories").insert(data).select().single()
+  const result = await supabase.from("budget_categories").insert(data).select().single()
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 export async function updateBudgetCategory(id: string, data: Partial<BudgetCategory>) {
-  return supabase.from("budget_categories").update(data).eq("id", id)
+  const result = await supabase.from("budget_categories").update(data).eq("id", id)
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 export async function deleteBudgetCategory(id: string) {
-  return supabase.from("budget_categories").delete().eq("id", id)
+  const result = await supabase.from("budget_categories").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 export async function setBudgetCategoryPaid(id: string, is_paid: boolean) {
-  return supabase.from("budget_categories").update({ is_paid }).eq("id", id)
+  const result = await supabase.from("budget_categories").update({ is_paid }).eq("id", id)
+  if (!result.error) await invalidateCache(["budgets"])
+  return result
 }
 
 export async function findOrCreateWalletCategory(): Promise<string | null> {
@@ -929,6 +1003,7 @@ export async function createMonthlyBudget(data: { template_id: string; month: st
     const targetId = exp.budget_category_id ? idMap.get(exp.budget_category_id) : undefined
     if (targetId) await supabase.from("expenses").update({ budget_category_id: targetId }).eq("id", exp.id)
   }
+  await invalidateCache(["budgets", "expenses"])
   return { data: mb, error: null }
 }
 export async function deleteMonthlyBudget(id: string) {
@@ -938,7 +1013,9 @@ export async function deleteMonthlyBudget(id: string) {
     await supabase.from("expenses").update({ budget_category_id: null }).in("budget_category_id", catIds)
     await supabase.from("commitments").update({ category_id: null }).in("category_id", catIds)
   }
-  return supabase.from("monthly_budgets").delete().eq("id", id)
+  const result = await supabase.from("monthly_budgets").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["budgets", "expenses"])
+  return result
 }
 
 export type CatStatus = "green" | "yellow" | "red"
@@ -1015,13 +1092,19 @@ export async function getAllowedUsers(): Promise<AllowedUser[]> {
   return data ?? []
 }
 export async function createAllowedUser(input: { email: string; active: boolean }) {
-  return supabase.from("allowed_users").insert(input).select().single()
+  const result = await supabase.from("allowed_users").insert(input).select().single()
+  if (!result.error) await invalidateCache(["admin"])
+  return result
 }
 export async function updateAllowedUser(id: string, input: { active: boolean }) {
-  return supabase.from("allowed_users").update(input).eq("id", id)
+  const result = await supabase.from("allowed_users").update(input).eq("id", id)
+  if (!result.error) await invalidateCache(["admin"])
+  return result
 }
 export async function deleteAllowedUser(id: string) {
-  return supabase.from("allowed_users").delete().eq("id", id)
+  const result = await supabase.from("allowed_users").delete().eq("id", id)
+  if (!result.error) await invalidateCache(["admin"])
+  return result
 }
 export async function getUserRole(userId: string) {
   const { data } = await supabase.from("user_roles").select("*").eq("user_id", userId).maybeSingle()
@@ -1029,8 +1112,11 @@ export async function getUserRole(userId: string) {
 }
 export async function updateUserRole(userId: string, role: "admin" | "user") {
   const existing = await getUserRole(userId)
-  if (existing) return supabase.from("user_roles").update({ role }).eq("user_id", userId)
-  return supabase.from("user_roles").insert({ user_id: userId, role })
+  const result = existing
+    ? await supabase.from("user_roles").update({ role }).eq("user_id", userId)
+    : await supabase.from("user_roles").insert({ user_id: userId, role })
+  if (!result.error) await invalidateCache(["admin"])
+  return result
 }
 
 export function subscribeToTable(table: string, callback: (payload: { new: Record<string, unknown>; old: Record<string, unknown> }) => void) {
@@ -1423,6 +1509,7 @@ export async function createTaskCategory(input: { name: string }): Promise<TaskC
     .select()
     .single()
   if (error) throw error
+  await invalidateCache(["tasks"])
   return data as TaskCategory
 }
 
@@ -1434,6 +1521,7 @@ export async function updateTaskCategory(id: string, input: { name: string }): P
     .select()
     .single()
   if (error) throw error
+  await invalidateCache(["tasks"])
   return data as TaskCategory
 }
 
@@ -1454,6 +1542,7 @@ export async function deleteTaskCategory(id: string): Promise<void> {
   if (clearError) throw clearError
   const { error } = await supabase.from("task_categories").delete().eq("id", id)
   if (error) throw error
+  await invalidateCache(["tasks"])
 }
 
 export async function getTasks(): Promise<Task[]> {
@@ -1482,6 +1571,7 @@ export async function createTask(input: TaskDraft): Promise<Task> {
     .select()
     .single()
   if (error) throw error
+  await invalidateCache(["tasks"])
   return data as Task
 }
 
@@ -1501,6 +1591,7 @@ export async function updateTask(id: string, input: TaskDraft): Promise<Task> {
     .select()
     .single()
   if (error) throw error
+  await invalidateCache(["tasks"])
   return data as Task
 }
 
@@ -1514,6 +1605,7 @@ export async function setTaskStatus(id: string, status: TaskStatus): Promise<Tas
     .select()
     .single()
   if (error) throw error
+  await invalidateCache(["tasks"])
   return data as Task
 }
 
@@ -1524,4 +1616,5 @@ export async function deleteTask(id: string): Promise<void> {
     .eq("id", id)
     .is("deleted_at", null)
   if (error) throw error
+  await invalidateCache(["tasks"])
 }

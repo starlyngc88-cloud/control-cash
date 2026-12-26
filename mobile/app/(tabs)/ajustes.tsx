@@ -2,29 +2,16 @@ import { View, Text, TouchableOpacity, Alert, ScrollView } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
 import WorkspaceSelector from "@/components/WorkspaceSelector"
-import { useRouter, type Href } from "expo-router"
+import { useRouter } from "expo-router"
 import Constants from "expo-constants"
 import { useLanguage } from "@/i18n"
-import { LogOut, User, Mail, ShieldCheck, Building2, Users, Settings, BookOpen, ChevronRight, type LucideIcon } from "lucide-react-native"
-
-const LINKS: { label: string; icon: LucideIcon; route: Href; color: string; bg: string }[] = [
-  { label: "Guía de uso", icon: BookOpen, route: "/guia", color: "#4f46e5", bg: "bg-indigo-50" },
-  { label: "Personas", icon: Users, route: "/personas", color: "#4f46e5", bg: "bg-indigo-50" },
-  { label: "Personalización", icon: Settings, route: "/personalizacion", color: "#64748b", bg: "bg-slate-100" },
-]
+import { LogOut, User, Mail, ShieldCheck, X } from "lucide-react-native"
 
 export default function AjustesScreen() {
   const insets = useSafeAreaInsets()
-  const { user, isRoot, signOut } = useAuth()
+  const { user, signOut } = useAuth()
   const router = useRouter()
   const { t } = useLanguage()
-  const links = isRoot
-    ? [
-        ...LINKS.slice(0, 2),
-        { label: "Familias", icon: Building2, route: "/familias" as Href, color: "#4f46e5", bg: "bg-indigo-50" },
-        ...LINKS.slice(2),
-      ]
-    : LINKS
 
   const handleLogout = () => {
     Alert.alert("Cerrar sesión", "¿Estás segura?", [
@@ -38,7 +25,10 @@ export default function AjustesScreen() {
 
   return (
     <ScrollView className="flex-1 bg-[#f8fafc]" style={{ paddingTop: insets.top + 12 }}>
-      <Text className="text-lg font-bold text-slate-800 px-4 mb-4">Ajustes</Text>
+      <View className="flex-row items-center gap-2 px-4 mb-4">
+        <TouchableOpacity onPress={() => router.back()}><X size={18} color="#64748b" /></TouchableOpacity>
+        <Text className="text-lg font-bold text-slate-800">Cuenta</Text>
+      </View>
 
       {/* Profile */}
       <View className="mx-4 bg-white rounded-xl p-4 border border-slate-100 shadow-sm mb-3">
@@ -70,26 +60,6 @@ export default function AjustesScreen() {
           <Text className="text-xs text-slate-600 ml-3 flex-1">Sesión activa</Text>
           <View className="w-2 h-2 rounded-full bg-emerald-500" />
         </View>
-      </View>
-
-      {/* Navigation Links */}
-      <View className="mx-4 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden mb-3">
-        {links.map((link, i) => {
-          const Icon = link.icon
-          return (
-            <TouchableOpacity
-              key={link.label}
-              onPress={() => router.push(link.route)}
-              className={`flex-row items-center px-4 py-3.5 ${i < links.length - 1 ? "border-b border-slate-100" : ""}`}
-            >
-              <View className={`size-8 rounded-lg items-center justify-center ${link.bg}`}>
-                <Icon size={14} color={link.color} />
-              </View>
-              <Text className="flex-1 text-xs font-medium text-slate-700 ml-3">{link.label}</Text>
-              <ChevronRight size={14} color="#cbd5e1" />
-            </TouchableOpacity>
-          )
-        })}
       </View>
 
       {/* Logout */}

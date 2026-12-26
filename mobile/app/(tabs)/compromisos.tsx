@@ -1,21 +1,23 @@
-import { useEffect, useState, useCallback } from "react"
+import { useState, useCallback } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
-import { getCommitments, createCommitment, updateCommitment, deleteCommitment, getCommitmentPayments, createCommitmentPayment, updateCommitmentPayment, deleteCommitmentPayment, getAllBudgetCategories, type CommitmentWithRelations, type BudgetCategoryWithTemplate } from "@/services/api"
+import { createCommitment, updateCommitment, deleteCommitment, createCommitmentPayment, updateCommitmentPayment, deleteCommitmentPayment, type CommitmentWithRelations, type BudgetCategoryWithTemplate } from "@/services/api"
+import { loadCompromisosData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency, formatDate } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { Plus, ShieldCheck, Pencil, Trash2, X, ArrowDownCircle, Search, ChevronDown, ChevronRight, CalendarClock } from "lucide-react-native"
 import type { CommitmentPayment } from "@/types/database"
 
+const EMPTY_COMMITMENTS: CommitmentWithRelations[] = []
+const EMPTY_CATEGORIES: BudgetCategoryWithTemplate[] = []
+const EMPTY_PAYMENTS: Record<string, CommitmentPayment[]> = {}
+
 export default function CompromisosScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const [commitments, setCommitments] = useState<CommitmentWithRelations[]>([])
-  const [categories, setCategories] = useState<BudgetCategoryWithTemplate[]>([])
-  const [paymentsMap, setPaymentsMap] = useState<Record<string, CommitmentPayment[]>>({})
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState("")
   const [modalOpen, setModalOpen] = useState(false)
   const [paymentModalOpen, setPaymentModalOpen] = useState(false)
@@ -38,20 +40,26 @@ export default function CompromisosScreen() {
   const [payCommTotal, setPayCommTotal] = useState(0)
   const [editingPayment, setEditingPayment] = useState<CommitmentPayment | null>(null)
 
-  const load = useCallback(async () => {
-    const [com, cats, pays] = await Promise.all([getCommitments(), getAllBudgetCategories(), getCommitmentPayments()])
-    setCommitments(com)
-    setCategories(cats.filter((c) => !c.parent_id))
-    const map: Record<string, CommitmentPayment[]> = {}
-    for (const p of pays) {
-      if (!map[p.commitment_id]) map[p.commitment_id] = []
-      map[p.commitment_id].push(p)
-    }
-    setPaymentsMap(map)
-    setLoading(false); setRefreshing(false)
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "compromisos",
+    tags: ["commitments", "budgets"],
+    loader: loadCompromisosData,
+    errorMessage: "No se pudieron cargar los compromisos.",
+  })
 
-  useEffect(() => { void (async () => { await load() })() }, [load])
+  const commitments = snapshot?.commitments ?? EMPTY_COMMITMENTS
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+  const paymentsMap = snapshot?.paymentsMap ?? EMPTY_PAYMENTS
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
 
   useRealtimeSubscription("commitments", () => load(), () => load(), () => load())
 
@@ -164,11 +172,7 @@ export default function CompromisosScreen() {
     })
   }
 
-  if (loading) return (
-    <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-      <ActivityIndicator size="large" color="#4f46e5" />
-    </View>
-  )
+  if (isInitialLoading) return <ListSkeleton topInset={insets.top} />
 
   const totalDeuda = commitments.reduce((s: number, c: CommitmentWithRelations) => s + Number(c.current_balance), 0)
   const totalOriginal = commitments.reduce((s: number, c: CommitmentWithRelations) => s + Number(c.total_amount), 0)
@@ -191,6 +195,12 @@ export default function CompromisosScreen() {
           <Plus size={14} color="white" /><Text className="text-xs font-semibold text-white">Nuevo</Text>
         </TouchableOpacity>
       </View>
+
+      {loadError ? (
+        <View className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2">
+          <Text className="text-[11px] text-rose-700">{loadError}</Text>
+        </View>
+      ) : null}
 
       <TouchableOpacity
         onPress={() => router.push("/(tabs)/compromisos-recurrentes" as any)}
@@ -247,7 +257,7 @@ export default function CompromisosScreen() {
       </View>
 
       <View className="flex-1">
-        <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}>
+        <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}>
           {filtered.length === 0 ? (
             <View className="bg-white rounded-xl p-5 border border-slate-100 shadow-sm items-center">
               <ShieldCheck size={32} color="#cbd5e1" />

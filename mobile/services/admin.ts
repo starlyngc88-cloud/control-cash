@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase"
+import { invalidateCache } from "@/lib/queryCache"
 import type { UserProfile, Workspace, WorkspaceMember } from "@/types/database"
 
 const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? "").trim().replace(/\/+$/, "")
@@ -32,6 +33,7 @@ export async function adminAction(payload: Record<string, unknown>): Promise<voi
   if (!res.ok) {
     throw new Error(json.error || "No se pudo completar la acción.")
   }
+  await invalidateCache(["families", "admin"])
 }
 
 export async function getAdminOverview(): Promise<AdminOverview> {

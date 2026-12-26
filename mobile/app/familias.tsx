@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
@@ -13,9 +13,16 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { adminAction, getAdminOverview } from "@/services/admin"
+import { adminAction } from "@/services/admin"
+import { loadFamiliasData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { Building2, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, Users, X } from "lucide-react-native"
 import type { UserProfile, Workspace, WorkspaceKind, WorkspaceMember } from "@/types/database"
+
+const EMPTY_WORKSPACES: Workspace[] = []
+const EMPTY_PROFILES: UserProfile[] = []
+const EMPTY_MEMBERS: WorkspaceMember[] = []
 
 type Feedback = {
   ok: (message: string) => void
@@ -39,36 +46,31 @@ export default function FamiliasScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { isRoot, refreshWorkspace } = useAuth()
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [profiles, setProfiles] = useState<UserProfile[]>([])
-  const [members, setMembers] = useState<WorkspaceMember[]>([])
-  const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
 
-  const load = useCallback(async () => {
-    try {
-      const data = await getAdminOverview()
-      setWorkspaces(data.workspaces)
-      setProfiles(data.profiles)
-      setMembers(data.members)
-    } catch (err) {
-      setError(errorMessage(err))
-    }
-  }, [])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: queryError,
+    refresh: refreshQuery,
+  } = useCachedQuery({
+    screen: "familias",
+    tags: ["families"],
+    loader: loadFamiliasData,
+    enabled: isRoot,
+    errorMessage: "No se pudo cargar la información de familias.",
+  })
 
-  useEffect(() => {
-    if (!isRoot) return
-    void (async () => {
-      await load()
-      setLoading(false)
-    })()
-  }, [isRoot, load])
+  const workspaces = snapshot?.workspaces ?? EMPTY_WORKSPACES
+  const profiles = snapshot?.profiles ?? EMPTY_PROFILES
+  const members = snapshot?.members ?? EMPTY_MEMBERS
+  const visibleError = error || (queryError ?? "")
 
   const refresh = useCallback(async () => {
-    await Promise.all([load(), refreshWorkspace()])
-  }, [load, refreshWorkspace])
+    await Promise.all([refreshQuery(false), refreshWorkspace()])
+  }, [refreshQuery, refreshWorkspace])
 
   const fb: Feedback = {
     ok: (msg) => {
@@ -83,9 +85,7 @@ export default function FamiliasScreen() {
   }
 
   const onRefresh = async () => {
-    setRefreshing(true)
     await refresh()
-    setRefreshing(false)
   }
 
   if (!isRoot) {
@@ -102,12 +102,8 @@ export default function FamiliasScreen() {
     )
   }
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} rows={5} />
   }
 
   return (
@@ -119,16 +115,16 @@ export default function FamiliasScreen() {
 
       <ScrollView
         className="flex-1 px-4"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#4f46e5" />}
       >
         {message ? (
           <View className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 mb-3">
             <Text className="text-xs text-green-700">{message}</Text>
           </View>
         ) : null}
-        {error ? (
+        {visibleError ? (
           <View className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 mb-3">
-            <Text className="text-xs text-red-700">{error}</Text>
+            <Text className="text-xs text-red-700">{visibleError}</Text>
           </View>
         ) : null}
 

@@ -3,7 +3,10 @@ import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpa
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams } from "expo-router"
 import { useAuth } from "@/providers/AuthProvider"
-import { getIncomes, getPeople, getIncomeCategories, createIncome, updateIncome, deleteIncome, createIncomeCategory, updateIncomeCategory, deleteIncomeCategory, type IncomeWithRelations } from "@/services/api"
+import { createIncome, updateIncome, deleteIncome, createIncomeCategory, updateIncomeCategory, deleteIncomeCategory, type IncomeWithRelations } from "@/services/api"
+import { loadIngresosData } from "@/services/screenData"
+import { useCachedQuery } from "@/hooks/useCachedQuery"
+import { ListSkeleton } from "@/components/ui/Skeleton"
 import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
 import { useMonthFilter } from "@/hooks/useMonthFilter"
@@ -12,15 +15,13 @@ import DatePickerModal from "@/components/DatePickerModal"
 import { Plus, TrendingDown, Pencil, Trash2, Search, X, Calendar, ChevronDown, ChevronRight } from "lucide-react-native"
 import type { Person, IncomeCategory } from "@/types/database"
 
+const EMPTY_INCOMES: IncomeWithRelations[] = []
+const EMPTY_PEOPLE: Person[] = []
+const EMPTY_CATEGORIES: IncomeCategory[] = []
+
 export default function IngresosScreen() {
   const insets = useSafeAreaInsets()
   const { person: authPerson } = useAuth()
-  const [incomes, setIncomes] = useState<IncomeWithRelations[]>([])
-  const [people, setPeople] = useState<Person[]>([])
-  const [categories, setCategories] = useState<IncomeCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState("")
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<IncomeWithRelations | null>(null)
@@ -44,31 +45,28 @@ export default function IngresosScreen() {
   const [datePickerOpen, setDatePickerOpen] = useState(false)
   const parsedDate = useMemo(() => new Date(date + "T12:00:00"), [date])
 
-  const load = useCallback(async () => {
-    try {
-      setLoadError(null)
-      const sorted = [...months].sort()
-      const startDate = sorted.length > 0 ? `${sorted[0]}-01` : undefined
-      const endDate = sorted.length > 0 ? (() => {
-        const [y, m] = sorted[sorted.length - 1].split("-").map(Number)
-        return `${y}-${String(m).padStart(2, "0")}-${new Date(y, m, 0).getDate().toString().padStart(2, "0")}`
-      })() : undefined
-      const [inc, p, cats] = await Promise.all([getIncomes({ startDate, endDate }), getPeople(), getIncomeCategories()])
-      setIncomes(inc)
-      setPeople(p)
-      setCategories(cats)
-    } catch (error) {
-      console.error("[KellyCash][Mobile][Ingresos] load failed", error)
-      setLoadError("No se pudieron cargar los ingresos. Revisa sesión y configuración de Supabase.")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [months])
+  const {
+    data: snapshot,
+    isInitialLoading,
+    isRefreshing,
+    error: loadError,
+    refresh,
+  } = useCachedQuery({
+    screen: "ingresos",
+    params: { months },
+    tags: ["incomes", "people", "categories"],
+    loader: () => loadIngresosData({ months }),
+    errorMessage: "No se pudieron cargar los ingresos. Revisa la sesion y la configuracion de Supabase.",
+  })
 
-  useEffect(() => {
-    void (async () => { await load() })()
-  }, [load])
+  const incomes = snapshot?.incomes ?? EMPTY_INCOMES
+  const people = snapshot?.people ?? EMPTY_PEOPLE
+  const categories = snapshot?.categories ?? EMPTY_CATEGORIES
+
+  const load = useCallback(() => {
+    void refresh(false)
+  }, [refresh])
+
   useRealtimeSubscription("income", () => load(), () => load(), () => load())
 
   const openNew = () => {
@@ -135,9 +133,7 @@ export default function IngresosScreen() {
       }
       setCatManagerOpen(false)
       setCatSelectionPending(false)
-      const cats = await getIncomeCategories()
-      setCategories(cats)
-      load()
+      await refresh(false)
     } catch { Alert.alert("Error", "No se pudo guardar la categoría.") }
     finally { setSubmitting(false) }
   }
@@ -155,10 +151,8 @@ export default function IngresosScreen() {
       await deleteIncomeCategory(catDeleteTarget.id)
       setCatDeleteTarget(null)
       setCatDeleteIncomes([])
-      const cats = await getIncomeCategories()
-      setCategories(cats)
       if (categoryId === catDeleteTarget.id) setCategoryId("")
-      load()
+      await refresh(false)
     } catch { Alert.alert("Error", "No se pudo eliminar la categoría.") }
     finally { setSubmitting(false) }
   }
@@ -191,12 +185,8 @@ export default function IngresosScreen() {
   const allExpanded = [...grouped.keys()].length > 0 && [...grouped.keys()].every((k) => expandedCats.has(k))
   const hasItems = incomes.length > 0 || categories.length > 0
 
-  if (loading) {
-    return (
-      <View className="flex-1 bg-background items-center justify-center" style={{ paddingTop: insets.top }}>
-        <ActivityIndicator size="large" color="#4f46e5" />
-      </View>
-    )
+  if (isInitialLoading) {
+    return <ListSkeleton topInset={insets.top} />
   }
 
   const renderRow = (inc: IncomeWithRelations) => (
@@ -268,7 +258,7 @@ export default function IngresosScreen() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load() }} tintColor="#4f46e5" />}>
+      <ScrollView className="flex-1 px-4" refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => { void refresh(true) }} tintColor="#4f46e5" />}>
         {!hasItems ? (
           <View className="bg-white rounded-xl p-5 border border-slate-100 shadow-sm items-center">
             <Text className="text-xs text-slate-400">{search ? "Sin resultados para esa búsqueda" : "Sin ingresos aún"}</Text>
