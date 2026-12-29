@@ -2,19 +2,21 @@ import { useState, useCallback, useMemo } from "react"
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "@/providers/AuthProvider"
-import { createSaving, updateSaving, deleteSaving, createSavingMovement, createSavingCategory, updateSavingCategory, deleteSavingCategory, completeFutureExpenseBySaving, type SavingWithRelations } from "@/services/api"
+import { createExpense, createSaving, updateSaving, deleteSaving, createSavingMovement, createSavingCategory, updateSavingCategory, deleteSavingCategory, completeFutureExpenseBySaving, type BudgetCategoryWithTemplate, type SavingWithRelations } from "@/services/api"
 import { loadHuchaData } from "@/services/screenData"
 import { useCachedQuery } from "@/hooks/useCachedQuery"
 import { ListSkeleton } from "@/components/ui/Skeleton"
-import { formatCurrency } from "@/utils/format"
+import { formatCurrency, toLocalDateString, todayString } from "@/utils/format"
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription"
-import { Plus, PiggyBank, Pencil, Trash2, ArrowDownCircle, ArrowUpCircle, Search, X, CheckCircle2, ChevronDown, ChevronRight, List } from "lucide-react-native"
+import DatePickerModal from "@/components/DatePickerModal"
+import { Plus, PiggyBank, Pencil, Trash2, ArrowDownCircle, ArrowUpCircle, Search, X, CheckCircle2, ChevronDown, ChevronRight, List, Calendar } from "lucide-react-native"
 import type { FutureExpense, Person, SavingCategory } from "@/types/database"
 
 const EMPTY_SAVINGS: SavingWithRelations[] = []
 const EMPTY_CATEGORIES: SavingCategory[] = []
 const EMPTY_FUTURE: FutureExpense[] = []
 const EMPTY_PEOPLE: Person[] = []
+const EMPTY_BUDGET_CATEGORIES: BudgetCategoryWithTemplate[] = []
 
 export default function HuchaScreen() {
   const insets = useSafeAreaInsets()
@@ -44,6 +46,12 @@ export default function HuchaScreen() {
   const [movType, setMovType] = useState<"income" | "withdrawal">("income")
   const [movAmount, setMovAmount] = useState("")
   const [movNotes, setMovNotes] = useState("")
+  const [movPersonId, setMovPersonId] = useState("")
+  const [movOrigin, setMovOrigin] = useState<"disponible" | "rubro" | "otros">("disponible")
+  const [movBudgetCategoryId, setMovBudgetCategoryId] = useState("")
+  const [movOriginConcept, setMovOriginConcept] = useState("")
+  const [movDate, setMovDate] = useState(todayString())
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
 
   const {
     data: snapshot,
@@ -53,7 +61,7 @@ export default function HuchaScreen() {
     refresh,
   } = useCachedQuery({
     screen: "hucha",
-    tags: ["savings", "future", "people"],
+    tags: ["savings", "future", "people", "budgets"],
     loader: loadHuchaData,
     errorMessage: "No se pudo cargar la hucha.",
   })
@@ -63,6 +71,7 @@ export default function HuchaScreen() {
   const movementsCount = snapshot?.movementsCount ?? 0
   const futureExpenses = snapshot?.futureExpenses ?? EMPTY_FUTURE
   const people = snapshot?.people ?? EMPTY_PEOPLE
+  const budgetCategories = snapshot?.budgetCategories ?? EMPTY_BUDGET_CATEGORIES
 
   const load = useCallback(() => {
     void refresh(false)
@@ -163,31 +172,69 @@ export default function HuchaScreen() {
   }
 
   const openMovement = (savingId: string, type: "income" | "withdrawal") => {
-    setMovementSavingId(savingId); setMovType(type); setMovAmount(""); setMovNotes(""); setMovementModalOpen(true)
+    setMovementSavingId(savingId)
+    setMovType(type)
+    setMovAmount("")
+    setMovNotes("")
+    setMovPersonId("")
+    setMovOrigin("disponible")
+    setMovBudgetCategoryId("")
+    setMovOriginConcept("")
+    setMovDate(todayString())
+    setMovementModalOpen(true)
   }
 
   const handleMovementSubmit = async () => {
     if (!movAmount || !movementSavingId) { Alert.alert("Error", "Completá el monto."); return }
+    const isExternalIncome = movType === "income" && movOrigin === "otros"
+    if (!isExternalIncome && !movPersonId) { Alert.alert("Error", "Seleccioná una persona."); return }
+    if (movType === "income" && movOrigin === "rubro" && !movBudgetCategoryId) { Alert.alert("Error", "Seleccioná un rubro."); return }
+    if (isExternalIncome && !movOriginConcept.trim()) { Alert.alert("Error", "Indicá el concepto."); return }
+    const amountNum = parseFloat(movAmount)
+    if (!(amountNum > 0)) { Alert.alert("Error", "Ingresá un monto válido."); return }
     setSubmitting(true)
     try {
-      const saving = savings.find((s) => s.id === movementSavingId)
-      if (!saving) { Alert.alert("Error", "No se encontró la meta."); return }
-      const amountNum = parseFloat(movAmount)
-      const newCurrent = movType === "income"
-        ? Number(saving.current_amount) + amountNum
-        : Math.max(0, Number(saving.current_amount) - amountNum)
-
-      await Promise.all([
-        createSavingMovement({
+      const notes = movNotes.trim()
+      if (isExternalIncome) {
+        await createSavingMovement({
           saving_id: movementSavingId,
-          type: movType,
+          type: "income",
           amount: amountNum,
-          notes: movNotes.trim() || null,
-          movement_date: new Date().toISOString().split("T")[0],
-        }),
-        updateSaving(movementSavingId, { current_amount: newCurrent }),
-      ])
-      setMovementModalOpen(false); load()
+          notes,
+          movement_date: movDate,
+          origin: movOriginConcept.trim(),
+        })
+      } else if (movType === "income") {
+        const expense = await createExpense({
+          person_id: movPersonId,
+          amount: amountNum,
+          description: notes,
+          date: movDate,
+          budget_category_id: movOrigin === "rubro" ? movBudgetCategoryId : null,
+          saving_id: null,
+          expense_category_id: null,
+        })
+        await createSavingMovement({
+          saving_id: movementSavingId,
+          type: "income",
+          amount: amountNum,
+          notes,
+          movement_date: movDate,
+          expense_id: expense?.id ?? null,
+        })
+      } else {
+        await createExpense({
+          person_id: movPersonId,
+          amount: amountNum,
+          description: notes,
+          date: movDate,
+          budget_category_id: null,
+          saving_id: movementSavingId,
+          expense_category_id: null,
+        })
+      }
+      setMovementModalOpen(false)
+      load()
     } catch { Alert.alert("Error", "No se pudo registrar.") }
     finally { setSubmitting(false) }
   }
@@ -526,16 +573,111 @@ export default function HuchaScreen() {
                 <Text className={`text-xs font-medium ${movType === "withdrawal" ? "text-white" : "text-slate-600"}`}>Retiro</Text>
               </TouchableOpacity>
             </View>
-            <View className="space-y-3">
-              <View>
-                <Text className="text-xs font-medium text-slate-600 mb-1">Monto</Text>
-                <TextInput className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800" placeholder="0" placeholderTextColor="#94a3b8" value={movAmount} onChangeText={setMovAmount} keyboardType="decimal-pad" />
+            <ScrollView className="max-h-[65%]" keyboardShouldPersistTaps="handled">
+              <View className="space-y-3">
+                {!(movType === "income" && movOrigin === "otros") && (
+                  <View>
+                    <Text className="text-xs font-medium text-slate-600 mb-1">Persona</Text>
+                    {people.length === 0 ? (
+                      <Text className="text-[10px] text-slate-400">Sin personas registradas.</Text>
+                    ) : (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
+                        {people.map((p) => (
+                          <TouchableOpacity
+                            key={p.id}
+                            onPress={() => setMovPersonId(p.id)}
+                            className={`px-3 py-1.5 rounded-xl border ${movPersonId === p.id ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                          >
+                            <Text className={`text-xs ${movPersonId === p.id ? "text-white" : "text-slate-600"}`}>{p.name}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    )}
+                  </View>
+                )}
+                {movType === "income" && (
+                  <View>
+                    <Text className="text-xs font-medium text-slate-600 mb-1">El dinero viene de</Text>
+                    <View className="flex-row gap-1.5">
+                      <TouchableOpacity
+                        onPress={() => { setMovOrigin("disponible"); setMovBudgetCategoryId("") }}
+                        className={`flex-1 px-2 py-2 rounded-xl border items-center justify-center ${movOrigin === "disponible" ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                      >
+                        <Text className={`text-[10px] font-medium text-center ${movOrigin === "disponible" ? "text-white" : "text-slate-600"}`}>Disponible para gastar</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => { setMovOrigin("rubro"); setMovOriginConcept("") }}
+                        className={`flex-1 px-2 py-2 rounded-xl border items-center justify-center ${movOrigin === "rubro" ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                      >
+                        <Text className={`text-[10px] font-medium text-center ${movOrigin === "rubro" ? "text-white" : "text-slate-600"}`}>Rubro del PPTO</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => { setMovOrigin("otros"); setMovBudgetCategoryId("") }}
+                        className={`flex-1 px-2 py-2 rounded-xl border items-center justify-center ${movOrigin === "otros" ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                      >
+                        <Text className={`text-[10px] font-medium text-center ${movOrigin === "otros" ? "text-white" : "text-slate-600"}`}>Otros</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {movOrigin === "rubro" && (
+                      <View className="mt-2">
+                        {budgetCategories.length === 0 ? (
+                          <Text className="text-[10px] text-slate-400">No hay rubros para el mes actual.</Text>
+                        ) : (
+                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-1.5">
+                            {budgetCategories.map((bc) => (
+                              <TouchableOpacity
+                                key={bc.id}
+                                onPress={() => setMovBudgetCategoryId(bc.id)}
+                                className={`px-3 py-1.5 rounded-xl border ${movBudgetCategoryId === bc.id ? "bg-indigo-600 border-indigo-600" : "bg-white border-slate-200"}`}
+                              >
+                                <Text className={`text-xs ${movBudgetCategoryId === bc.id ? "text-white" : "text-slate-600"}`}>{bc.name}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </ScrollView>
+                        )}
+                      </View>
+                    )}
+                    {movOrigin === "otros" && (
+                      <View className="mt-2">
+                        <Text className="text-xs font-medium text-slate-600 mb-1">Concepto</Text>
+                        <TextInput
+                          className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800"
+                          placeholder="Ej: regalo, venta, préstamo"
+                          placeholderTextColor="#94a3b8"
+                          value={movOriginConcept}
+                          onChangeText={setMovOriginConcept}
+                        />
+                        <Text className="text-[10px] text-slate-500 mt-1">Ingreso externo: no se registra gasto ni afecta el disponible.</Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Monto</Text>
+                  <TextInput className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800" placeholder="0" placeholderTextColor="#94a3b8" value={movAmount} onChangeText={setMovAmount} keyboardType="decimal-pad" />
+                </View>
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Nota (opcional)</Text>
+                  <TextInput className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800" placeholder="¿Algo que recordar?" placeholderTextColor="#94a3b8" value={movNotes} onChangeText={setMovNotes} />
+                </View>
+                <View>
+                  <Text className="text-xs font-medium text-slate-600 mb-1">Fecha</Text>
+                  <TouchableOpacity
+                    onPress={() => setDatePickerOpen(true)}
+                    className="h-10 px-3 rounded-xl border border-slate-200 bg-white flex-row items-center"
+                  >
+                    <Calendar size={14} color="#94a3b8" />
+                    <Text className="ml-2 text-sm text-slate-800">{new Date(movDate + "T00:00:00").toLocaleDateString("es-CO")}</Text>
+                  </TouchableOpacity>
+                  <DatePickerModal
+                    date={new Date(movDate + "T00:00:00")}
+                    onChange={(d) => setMovDate(toLocalDateString(d))}
+                    visible={datePickerOpen}
+                    onClose={() => setDatePickerOpen(false)}
+                  />
+                </View>
               </View>
-              <View>
-                <Text className="text-xs font-medium text-slate-600 mb-1">Nota (opcional)</Text>
-                <TextInput className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800" placeholder="¿Algo que recordar?" placeholderTextColor="#94a3b8" value={movNotes} onChangeText={setMovNotes} />
-              </View>
-            </View>
+            </ScrollView>
             <TouchableOpacity onPress={handleMovementSubmit} disabled={submitting} className="h-11 rounded-xl bg-indigo-600 items-center justify-center mt-4">
               {submitting ? <ActivityIndicator color="white" /> : <Text className="text-sm font-semibold text-white">{movType === "income" ? "Aportar" : "Retirar"}</Text>}
             </TouchableOpacity>

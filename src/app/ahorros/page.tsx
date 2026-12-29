@@ -77,7 +77,8 @@ export default function AhorrosPage() {
   const [movNotes, setMovNotes] = useState("")
   const [movDate, setMovDate] = useState(new Date().toISOString().split("T")[0])
   const [movPersonId, setMovPersonId] = useState("")
-  const [movOrigin, setMovOrigin] = useState<"rubro" | "disponible">("disponible")
+  const [movOrigin, setMovOrigin] = useState<"rubro" | "disponible" | "otros">("disponible")
+  const [movOriginConcept, setMovOriginConcept] = useState("")
   const [movBudgetCategoryId, setMovBudgetCategoryId] = useState("")
 
   const [people, setPeople] = useState<Person[]>([])
@@ -243,6 +244,7 @@ export default function AhorrosPage() {
     setMovDate(new Date().toISOString().split("T")[0])
     setMovPersonId("")
     setMovOrigin("disponible")
+    setMovOriginConcept("")
     setMovBudgetCategoryId("")
     setOpenMovement(true)
   }
@@ -250,12 +252,23 @@ export default function AhorrosPage() {
   const handleMovementSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!movementSavingId || !movAmount) return
-    if (!movPersonId) return
+    const isExternalIncome = movType === "income" && movOrigin === "otros"
+    if (!isExternalIncome && !movPersonId) return
     if (movType === "income" && movOrigin === "rubro" && !movBudgetCategoryId) return
+    if (isExternalIncome && !movOriginConcept.trim()) return
     setSubmitting(true)
     try {
       const amount = parseFloat(movAmount)
-      if (movType === "income") {
+      if (isExternalIncome) {
+        await createSavingMovement({
+          saving_id: movementSavingId,
+          type: "income",
+          amount,
+          notes: movNotes,
+          movement_date: movDate,
+          origin: movOriginConcept.trim(),
+        })
+      } else if (movType === "income") {
         const expense = await createExpense({
           person_id: movPersonId,
           amount,
@@ -714,21 +727,23 @@ export default function AhorrosPage() {
           </DialogHeader>
           <form onSubmit={handleMovementSubmit} className="space-y-5">
             <div className="bg-slate-50 rounded-lg p-4 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="movPerson" className="text-sm font-medium text-slate-700">{dict.persona}</Label>
-                <select
-                  id="movPerson"
-                  value={movPersonId}
-                  onChange={(e) => setMovPersonId(e.target.value)}
-                  required
-                  className="flex h-9 w-full rounded-lg border border-input bg-white px-3 py-1.5 text-sm shadow-xs transition-colors appearance-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
-                >
-                  <option value="">{dict.personaPlaceholder}</option>
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
+              {!(movType === "income" && movOrigin === "otros") && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="movPerson" className="text-sm font-medium text-slate-700">{dict.persona}</Label>
+                  <select
+                    id="movPerson"
+                    value={movPersonId}
+                    onChange={(e) => setMovPersonId(e.target.value)}
+                    required
+                    className="flex h-9 w-full rounded-lg border border-input bg-white px-3 py-1.5 text-sm shadow-xs transition-colors appearance-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
+                  >
+                    <option value="">{dict.personaPlaceholder}</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label className="text-sm font-medium text-slate-700">{dict.movementType}</Label>
                 <div className="flex gap-2">
@@ -772,6 +787,14 @@ export default function AhorrosPage() {
                     >
                       {dict.origenRubro}
                     </Button>
+                    <Button
+                      type="button"
+                      variant={movOrigin === "otros" ? "default" : "outline"}
+                      className="flex-1 text-xs"
+                      onClick={() => { setMovOrigin("otros"); setMovBudgetCategoryId("") }}
+                    >
+                      {dict.origenOtros}
+                    </Button>
                   </div>
                   {movOrigin === "rubro" && (
                     <select
@@ -785,6 +808,19 @@ export default function AhorrosPage() {
                         <option key={bc.id} value={bc.id}>{bc.name}</option>
                       ))}
                     </select>
+                  )}
+                  {movOrigin === "otros" && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="movOriginConcept" className="text-sm font-medium text-slate-700">{dict.origenConcepto}</Label>
+                      <Input
+                        id="movOriginConcept"
+                        value={movOriginConcept}
+                        onChange={(e) => setMovOriginConcept(e.target.value)}
+                        placeholder={dict.origenConceptoPlaceholder}
+                        required
+                      />
+                      <p className="text-[11px] text-slate-500">{dict.origenConceptoHint}</p>
+                    </div>
                   )}
                 </div>
               )}

@@ -224,15 +224,19 @@ export type HuchaSnapshot = {
   categories: SavingCategory[]
   futureExpenses: FutureExpense[]
   people: Person[]
+  budgetCategories: BudgetCategoryWithTemplate[]
 }
 
 export async function loadHuchaData(): Promise<HuchaSnapshot> {
-  const [savings, dashboard, categories, futureExpenses, people] = await Promise.all([
+  const now = new Date()
+  const activeMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+  const [savings, dashboard, categories, futureExpenses, people, budgetCategories] = await Promise.all([
     getSavings(),
     getSavingsDashboard().catch(() => ({ totalAhorrado: 0, numHuchas: 0, recentMovements: [] })),
     getSavingCategories().catch(() => [] as SavingCategory[]),
     getFutureExpenses().catch(() => [] as FutureExpense[]),
     getPeople().catch(() => [] as Person[]),
+    getBudgetCategoriesForMonth(activeMonth).catch(() => [] as BudgetCategoryWithTemplate[]),
   ])
   return {
     savings,
@@ -240,6 +244,7 @@ export async function loadHuchaData(): Promise<HuchaSnapshot> {
     categories,
     futureExpenses,
     people,
+    budgetCategories,
   }
 }
 

@@ -106,6 +106,7 @@ export interface SavingMovement {
   notes: string
   movement_date: string
   expense_id?: string | null
+  origin?: string | null
   created_at: string
 }
 

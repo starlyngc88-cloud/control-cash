@@ -69,6 +69,7 @@ export const savingMovementSchema = z.object({
   notes: z.string().trim().max(MAX_DESC).default(""),
   movement_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
   expense_id: z.string().uuid().nullable().optional(),
+  origin: z.string().trim().max(MAX_STR).nullable().optional(),
 })
 
 export const futureExpenseCategorySchema = z.object({

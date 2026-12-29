@@ -821,7 +821,7 @@ export async function getSavingMovements(savingId: string) {
   return data as SavingMovement[]
 }
 
-export async function createSavingMovement(input: { saving_id: string; type: "income" | "withdrawal"; amount: number; notes: string; movement_date: string; expense_id?: string | null }) {
+export async function createSavingMovement(input: { saving_id: string; type: "income" | "withdrawal"; amount: number; notes: string; movement_date: string; expense_id?: string | null; origin?: string | null }) {
   const parsed = savingMovementSchema.parse(sanitizeInput(input))
   const { data: mov, error: movError } = await supabase.from("saving_movements").insert(parsed).select().single()
   if (movError) throw movError

@@ -163,7 +163,7 @@ export default function PresupuestosScreen() {
     ;(acc[yr] ??= []).push(mb)
     return acc
   }, {})
-  const yearMonths = (monthsByYear[year] ?? []).filter((mb: MonthlyBudgetWithTotals) => mb.hasMovements)
+  const yearMonths = monthsByYear[year] ?? []
 
   const currentMonthStr = getMonthId(new Date())
 
@@ -341,7 +341,7 @@ export default function PresupuestosScreen() {
               </View>
 
               {yearMonths.length === 0 ? (
-                <Text className="text-xs text-slate-500 px-6 py-6">No hay meses con movimientos en {year}.</Text>
+                <Text className="text-xs text-slate-500 px-6 py-6">No hay meses abiertos en {year}.</Text>
               ) : (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-3 py-3 gap-2">
                   {yearMonths.map((mb: MonthlyBudgetWithTotals) => {

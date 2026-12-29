@@ -339,6 +339,10 @@ export interface Dictionary {
     origen: string
     origenRubro: string
     origenDisponible: string
+    origenOtros: string
+    origenConcepto: string
+    origenConceptoPlaceholder: string
+    origenConceptoHint: string
     rubro: string
     rubroPlaceholder: string
     monto: string
